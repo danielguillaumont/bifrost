@@ -11,6 +11,8 @@ Images go to the blob store (stand-in for Azure Blob Storage), and an index goes
 from __future__ import annotations
 
 import logging
+import os
+import socket
 import socketserver
 import sqlite3
 import threading
@@ -42,6 +44,17 @@ REQUIRED_TAGS = ("PatientID", "StudyInstanceUID", "SeriesInstanceUID", "SOPInsta
 SUCCESS = 0x0000
 CANNOT_UNDERSTAND = 0xC000
 OUT_OF_RESOURCES = 0xA700
+
+
+class MllpServer(socketserver.ThreadingTCPServer):
+    # Quick restarts on Linux/macOS need SO_REUSEADDR; on Windows it allows double binding, so leave it off.
+    allow_reuse_address = os.name != "nt"
+
+
+def port_in_use(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex((host, port)) == 0
 
 
 def connect(r: Realms) -> sqlite3.Connection:
@@ -132,6 +145,12 @@ class Gateway:
     # ---- lifecycle --------------------------------------------------------------------
 
     def start(self) -> "Gateway":
+        # On Windows, SO_REUSEADDR lets a second server bind a port that is already in use, and
+        # traffic then goes to whichever one Windows picks. Refuse to start instead.
+        for port in (self.dicom_port, self.mllp_port):
+            if port_in_use(self.host, port):
+                raise RuntimeError(f"Port {port} on {self.host} is already in use. Is another Bifröst gateway running?")
+
         ae = AE(ae_title=AE_TITLE)
         ae.supported_contexts = AllStoragePresentationContexts + VerificationPresentationContexts
         ae.maximum_pdu_size = 0
@@ -152,8 +171,7 @@ class Gateway:
                     buf += chunk
                 self.request.sendall(hl7.frame(gateway.on_hl7(hl7.unframe(buf))))
 
-        socketserver.ThreadingTCPServer.allow_reuse_address = True
-        self._mllp = socketserver.ThreadingTCPServer((self.host, self.mllp_port), MllpHandler)
+        self._mllp = MllpServer((self.host, self.mllp_port), MllpHandler)
         self._mllp.daemon_threads = True
         threading.Thread(target=self._mllp.serve_forever, daemon=True).start()
         self.log.info("Bifröst open: DICOM %s:%s  HL7 %s:%s", self.host, self.dicom_port, self.host, self.mllp_port)

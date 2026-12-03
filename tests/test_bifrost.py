@@ -73,6 +73,13 @@ def test_logs_never_contain_patient_ids(world):
         assert exam.patient_id not in log and exam.name not in log
 
 
+def test_second_gateway_on_same_ports_is_refused(world, tmp_path):
+    r, p = world
+    second = Gateway(realms(tmp_path / "other"), "127.0.0.1", p["dicom_port"], p["mllp_port"])
+    with pytest.raises(RuntimeError, match="already in use"):
+        second.start()
+
+
 # ---- Mímir and Ragnarök ---------------------------------------------------------------
 
 

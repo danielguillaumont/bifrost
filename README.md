@@ -74,7 +74,7 @@ All patients, hospitals, people and accounts are made up. No real patient data i
 | `infra/kql/` | Monitoring queries for Azure Log Analytics |
 | `estate/` | The simulated Azure account |
 | `scripts/` | PowerShell: a Windows health check, and an exporter that lets Heimdall audit a *real* Azure account |
-| `tests/` | 11 automated tests |
+| `tests/` | 12 automated tests |
 | `site/` | The website |
 
 Built as a hands-on way to learn cloud operations for healthcare imaging.
