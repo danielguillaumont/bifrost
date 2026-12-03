@@ -1,0 +1,13 @@
+{
+  "_comment": "Iðunn's golden apples: the minimum versions every server must run. Version numbers are illustrative, not vendor guidance. OS patches follow a monthly (Patch Tuesday) cadence.",
+  "osPatchMaxAgeDays": 35,
+  "apps": {
+    "pacs-core": "4.3.0",
+    "dicom-router": "2.8.0",
+    "sql-server-2022": "16.0.4205.1",
+    "sql-native-client": "19.3.5",
+    "dotnet-runtime": "8.0.11",
+    "azure-monitor-agent": "1.31.0",
+    "openssl": "3.0.13"
+  }
+}

@@ -1,0 +1,238 @@
+{
+  "_comment": "Simulated Azure estate for a cloud PACS tenant. Shaped like Azure Resource Graph output. Some resources are deliberately misconfigured so Heimdall has something to find. Replace with scripts/Export-AzureEstate.ps1 output to audit a real subscription.",
+  "subscription": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "asgard-pacs-prod"
+  },
+  "policy": {
+    "allowedLocations": ["canadacentral", "canadaeast"],
+    "requiredTags": ["owner", "dataClass"]
+  },
+  "resources": [
+    {
+      "name": "vnet-asgard",
+      "type": "Microsoft.Network/virtualNetworks",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "infra"},
+      "properties": {
+        "addressSpace": ["10.10.0.0/16"],
+        "subnets": ["snet-app", "snet-data", "GatewaySubnet", "AzureBastionSubnet"],
+        "diagnosticsWorkspace": "log-asgard"
+      }
+    },
+    {
+      "name": "vpngw-bifrost",
+      "type": "Microsoft.Network/virtualNetworkGateways",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "infra"},
+      "properties": {"gatewayType": "Vpn", "sku": "VpnGw2AZ", "diagnosticsWorkspace": "log-asgard"}
+    },
+    {
+      "name": "lgw-midgard-hospital",
+      "type": "Microsoft.Network/localNetworkGateways",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "infra"},
+      "properties": {"addressPrefixes": ["10.50.0.0/16"]}
+    },
+    {
+      "name": "cn-bifrost-midgard",
+      "type": "Microsoft.Network/connections",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "infra"},
+      "properties": {"connectionType": "IPsec", "connectionStatus": "Connected", "ingressMB24h": 18240, "egressMB24h": 2210}
+    },
+    {
+      "name": "nsg-app",
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "infra"},
+      "properties": {
+        "diagnosticsWorkspace": "log-asgard",
+        "securityRules": [
+          {"name": "allow-dicom-from-midgard", "direction": "Inbound", "access": "Allow", "protocol": "Tcp", "sourceAddressPrefix": "10.50.0.0/16", "destinationPortRange": "11112", "priority": 100},
+          {"name": "allow-hl7-from-midgard", "direction": "Inbound", "access": "Allow", "protocol": "Tcp", "sourceAddressPrefix": "10.50.0.0/16", "destinationPortRange": "2575", "priority": 110},
+          {"name": "temp-rdp-vendor-support", "direction": "Inbound", "access": "Allow", "protocol": "Tcp", "sourceAddressPrefix": "*", "destinationPortRange": "3389", "priority": 200}
+        ]
+      }
+    },
+    {
+      "name": "nsg-data",
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "infra"},
+      "properties": {
+        "diagnosticsWorkspace": "log-asgard",
+        "securityRules": [
+          {"name": "allow-sql-from-app", "direction": "Inbound", "access": "Allow", "protocol": "Tcp", "sourceAddressPrefix": "10.10.1.0/24", "destinationPortRange": "1433", "priority": 100}
+        ]
+      }
+    },
+    {
+      "name": "lb-pacs-internal",
+      "type": "Microsoft.Network/loadBalancers",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "infra"},
+      "properties": {
+        "sku": "Standard",
+        "diagnosticsWorkspace": "log-asgard",
+        "probe": {"protocol": "Tcp", "port": 11112},
+        "backendPool": [
+          {"vm": "vm-pacs-01", "probeHealthy": true},
+          {"vm": "vm-pacs-02", "probeHealthy": true}
+        ]
+      }
+    },
+    {
+      "name": "stasgardimages",
+      "type": "Microsoft.Storage/storageAccounts",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "PHI"},
+      "properties": {
+        "allowBlobPublicAccess": false,
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true,
+        "blobSoftDeleteDays": 14,
+        "versioning": true,
+        "replication": "Standard_ZRS",
+        "diagnosticsWorkspace": "log-asgard"
+      }
+    },
+    {
+      "name": "stexportsdev",
+      "type": "Microsoft.Storage/storageAccounts",
+      "resourceGroup": "rg-scratch",
+      "location": "eastus",
+      "tags": {},
+      "properties": {
+        "allowBlobPublicAccess": true,
+        "minimumTlsVersion": "TLS1_0",
+        "supportsHttpsTrafficOnly": true,
+        "blobSoftDeleteDays": 0,
+        "versioning": false,
+        "replication": "Standard_LRS",
+        "diagnosticsWorkspace": null
+      }
+    },
+    {
+      "name": "kv-asgard",
+      "type": "Microsoft.KeyVault/vaults",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "secrets"},
+      "properties": {
+        "enableRbacAuthorization": true,
+        "enableSoftDelete": true,
+        "enablePurgeProtection": false,
+        "diagnosticsWorkspace": "log-asgard"
+      }
+    },
+    {
+      "name": "log-asgard",
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "logs"},
+      "properties": {"retentionInDays": 90}
+    },
+    {
+      "name": "rsv-mimir",
+      "type": "Microsoft.RecoveryServices/vaults",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "PHI"},
+      "properties": {"storageRedundancy": "ZoneRedundant", "softDelete": true, "diagnosticsWorkspace": "log-asgard"}
+    },
+    {
+      "name": "vm-pacs-01",
+      "type": "Microsoft.Compute/virtualMachines",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "PHI", "role": "pacs-app"},
+      "properties": {"zone": "1", "osType": "Windows", "backupProtected": true, "encryptionAtHost": true, "diagnosticsWorkspace": "log-asgard"}
+    },
+    {
+      "name": "vm-pacs-02",
+      "type": "Microsoft.Compute/virtualMachines",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "PHI", "role": "pacs-app"},
+      "properties": {"zone": "2", "osType": "Windows", "backupProtected": true, "encryptionAtHost": true, "diagnosticsWorkspace": "log-asgard"}
+    },
+    {
+      "name": "vm-sql-01",
+      "type": "Microsoft.Compute/virtualMachines",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "PHI", "role": "sql-primary"},
+      "properties": {"zone": "1", "osType": "Windows", "backupProtected": true, "encryptionAtHost": true, "diagnosticsWorkspace": "log-asgard"}
+    },
+    {
+      "name": "vm-sql-02",
+      "type": "Microsoft.Compute/virtualMachines",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "PHI", "role": "sql-secondary"},
+      "properties": {"zone": "2", "osType": "Windows", "backupProtected": false, "encryptionAtHost": true, "diagnosticsWorkspace": "log-asgard"}
+    },
+    {
+      "name": "vm-ingest-01",
+      "type": "Microsoft.Compute/virtualMachines",
+      "resourceGroup": "rg-asgard-pacs-cc",
+      "location": "canadacentral",
+      "tags": {"owner": "cloudops", "dataClass": "PHI", "role": "dicom-router"},
+      "properties": {"zone": "3", "osType": "Linux", "backupProtected": true, "encryptionAtHost": true, "diagnosticsWorkspace": "log-asgard"}
+    }
+  ],
+  "roleAssignments": [
+    {"principal": "grp-cloudops", "principalType": "Group", "role": "Contributor", "scope": "/subscriptions/00000000-0000-4000-8000-000000000001", "assignment": "Active"},
+    {"principal": "thor@asgard.example", "principalType": "User", "role": "Owner", "scope": "/subscriptions/00000000-0000-4000-8000-000000000001", "assignment": "Eligible"},
+    {"principal": "odin@asgard.example", "principalType": "User", "role": "Owner", "scope": "/subscriptions/00000000-0000-4000-8000-000000000001", "assignment": "Active"},
+    {"principal": "loki@partner.example", "principalType": "Guest", "role": "Contributor", "scope": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-asgard-pacs-cc", "assignment": "Active"},
+    {"principal": "sp-bifrost-deploy", "principalType": "ServicePrincipal", "role": "Contributor", "scope": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-asgard-pacs-cc", "assignment": "Active"},
+    {"principal": "heimdall-auditor", "principalType": "ServicePrincipal", "role": "Reader", "scope": "/subscriptions/00000000-0000-4000-8000-000000000001", "assignment": "Active"}
+  ],
+  "telemetry": {
+    "_comment": "What Azure Monitor / Log Analytics would return (Heartbeat, Perf, custom tables). lastPatched and installed versions feed Idunn; the rest feeds Muninn.",
+    "asOf": "2026-12-03",
+    "vm-pacs-01": {
+      "os": "Windows Server 2022", "lastPatched": "2026-11-12", "heartbeatMinutesAgo": 1, "cpuPct": 41, "memPct": 63,
+      "disks": {"C:": 54, "D:": 37},
+      "installed": {"pacs-core": "4.3.0", "sql-native-client": "19.3.5", "dotnet-runtime": "8.0.11", "azure-monitor-agent": "1.31.0", "defender-endpoint": "10.8760.1"},
+      "certs": [{"name": "pacs-web-tls", "expires": "2027-08-30"}]
+    },
+    "vm-pacs-02": {
+      "os": "Windows Server 2022", "lastPatched": "2026-11-12", "heartbeatMinutesAgo": 2, "cpuPct": 78, "memPct": 71,
+      "disks": {"C:": 49, "D:": 8},
+      "installed": {"pacs-core": "4.2.1", "sql-native-client": "19.3.5", "dotnet-runtime": "8.0.11", "azure-monitor-agent": "1.31.0", "defender-endpoint": "10.8760.1"},
+      "certs": [{"name": "pacs-web-tls", "expires": "2027-08-30"}]
+    },
+    "vm-sql-01": {
+      "os": "Windows Server 2022", "lastPatched": "2026-11-12", "heartbeatMinutesAgo": 1, "cpuPct": 35, "memPct": 82,
+      "disks": {"C:": 61, "E:": 44, "F:": 52},
+      "installed": {"sql-server-2022": "16.0.4205.1", "dotnet-runtime": "8.0.11", "azure-monitor-agent": "1.31.0", "defender-endpoint": "10.8760.1"},
+      "sqlAlwaysOn": {"availabilityGroup": "ag-asgard", "role": "PRIMARY", "syncHealth": "HEALTHY"},
+      "certs": []
+    },
+    "vm-sql-02": {
+      "os": "Windows Server 2022", "lastPatched": "2026-09-10", "heartbeatMinutesAgo": 1, "cpuPct": 22, "memPct": 69,
+      "disks": {"C:": 58, "E:": 43, "F:": 51},
+      "installed": {"sql-server-2022": "16.0.4175.1", "dotnet-runtime": "8.0.8", "azure-monitor-agent": "1.28.2", "defender-endpoint": "10.8760.1"},
+      "sqlAlwaysOn": {"availabilityGroup": "ag-asgard", "role": "SECONDARY", "syncHealth": "HEALTHY"},
+      "certs": []
+    },
+    "vm-ingest-01": {
+      "os": "Ubuntu 22.04 LTS", "lastPatched": "2026-11-28", "heartbeatMinutesAgo": 1, "cpuPct": 29, "memPct": 44,
+      "disks": {"/": 71, "/var/spool/dicom": 66},
+      "installed": {"dicom-router": "2.8.0", "openssl": "3.0.13", "azure-monitor-agent": "1.31.0", "defender-endpoint": "101.24.0"},
+      "certs": [{"name": "dicom-tls", "expires": "2026-12-12"}]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+// Gjallarhorn: servers that have not sent a heartbeat in 10 minutes.
+Heartbeat
+| summarize LastSeen = max(TimeGenerated) by Computer
+| where LastSeen < ago(10m)
+| project Computer, LastSeen, MinutesSilent = datetime_diff('minute', now(), LastSeen)

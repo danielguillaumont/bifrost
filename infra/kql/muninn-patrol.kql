@@ -1,0 +1,29 @@
+// Muninn's daily patrol, the same checks `bifrost ravens` runs on the simulated estate.
+
+// 1. Disks under 15% free (image caches fill up fast on PACS servers)
+Perf
+| where TimeGenerated > ago(15m)
+| where ObjectName == "LogicalDisk" and CounterName == "% Free Space" and InstanceName != "_Total"
+| summarize FreePct = avg(CounterValue) by Computer, InstanceName
+| where FreePct < 15
+| order by FreePct asc;
+
+// 2. CPU above 85% for the last 15 minutes
+Perf
+| where TimeGenerated > ago(15m)
+| where ObjectName == "Processor" and CounterName == "% Processor Time" and InstanceName == "_Total"
+| summarize CpuPct = avg(CounterValue) by Computer
+| where CpuPct > 85;
+
+// 3. Missing security updates (Azure Update Manager)
+arg("").patchassessmentresources
+| where type =~ "microsoft.compute/virtualmachines/patchassessmentresults/softwarepatches"
+| where properties.classifications has "Security"
+| summarize MissingSecurityPatches = count() by vm = tostring(split(id, "/")[8]);
+
+// 4. Failed sign-ins on the servers (someone knocking on the door)
+SecurityEvent
+| where TimeGenerated > ago(1h)
+| where EventID == 4625
+| summarize Attempts = count() by Computer, Account, IpAddress
+| where Attempts > 10;
