@@ -110,7 +110,7 @@ def ragnarok(r: Realms, quiet: bool = False) -> dict:
         "generated": iso(),
         "restorePoint": point["created"],
         "rpoSeconds": round(rpo_s, 1),
-        "rtoSeconds": round(rto_s, 2),
+        "rtoSeconds": round(rto_s, 4),
         "studiesBefore": len(before["studies"]),
         "studiesAfter": len(after["studies"]),
         "instancesBefore": before["instances"],

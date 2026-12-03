@@ -134,6 +134,12 @@ def realm_map(ravens: dict, heimdall: dict) -> str:
     return "".join(parts)
 
 
+def _dur(seconds) -> str:
+    if not isinstance(seconds, (int, float)):
+        return "?"
+    return f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f}s"
+
+
 def build(r: Realms) -> Path:
     hd = read_report(r, "heimdall") or {"findings": [], "counts": {}, "score": "?"}
     rv = read_report(r, "ravens") or {"checks": [], "counts": {}}
@@ -148,7 +154,7 @@ def build(r: Realms) -> Path:
         (f'{k.get("critical", 0)} / {k.get("high", 0)}', "critical / high findings"),
         (f'{rv["counts"].get("critical", 0)} / {rv["counts"].get("warning", 0)}', "health critical / warning"),
         (f'{idn.get("compliant", 0)}/{len(idn["servers"])}', "servers patch-compliant"),
-        (f'{rg.get("rtoSeconds", "?")}s', f'Ragnarök RTO · RPO {rg.get("rpoSeconds", "?")}s'),
+        (_dur(rg.get("rtoSeconds")), f'Ragnarök RTO · RPO {_dur(rg.get("rpoSeconds"))}'),
         (f'{wl.get("matched", 0)}/{len(wl["rows"])}', "orders matched to studies"),
     ]
 
@@ -201,7 +207,7 @@ def build(r: Realms) -> Path:
         f'<div class="step bad"><b>3 · Disaster</b><span>{rg.get("instancesBefore", "?")} images, '
         f'{rg.get("studiesBefore", "?")} studies destroyed</span></div>'
         f'<div class="step"><b>4 · Restored + verified</b><span>{rg.get("instancesAfter", "?")} images back in '
-        f'{rg.get("rtoSeconds", "?")}s · checksums OK</span></div></div>'
+        f'{_dur(rg.get("rtoSeconds"))} · checksums OK</span></div></div>'
     )
     gods = "".join(f'<div class="god"><b>{escape(n)}</b> · {escape(role)}<i>{escape(duty)}</i></div>' for n, role, duty in GODS)
 
@@ -233,7 +239,7 @@ simulated Azure estate. The DICOM/HL7 gateway, backups and restore ran for real.
 </div>
 
 <div class="card"><header><h2>Mímir &amp; Ragnarök · backup and disaster drill</h2>
-<span class="who">RTO {rg.get('rtoSeconds', '?')}s · RPO {rg.get('rpoSeconds', '?')}s</span></header>
+<span class="who">RTO {_dur(rg.get('rtoSeconds'))} · RPO {_dur(rg.get('rpoSeconds'))}</span></header>
 {timeline}<p class="lesson">{escape(rg.get('lesson', 'Run bifrost ragnarok to drill a restore.'))}</p></div>
 
 <div class="card"><header><h2>Asgard worklist · HL7 orders ↔ DICOM studies</h2><span class="who">patients shown as pseudonyms</span></header>
