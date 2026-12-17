@@ -54,7 +54,7 @@ def parse_policy(doc):
         doc = json.loads(doc)
     out = []
     for st in _as_list(doc.get("Statement")):
-        out.append({
+        norm = {
             "Sid": st.get("Sid", ""),
             "Effect": st.get("Effect", "Allow"),
             "Action": [a.lower() for a in _as_list(st.get("Action"))],
@@ -62,7 +62,11 @@ def parse_policy(doc):
             "Resource": _as_list(st.get("Resource")),
             "Principal": st.get("Principal"),
             "Condition": st.get("Condition") or {},
-        })
+        }
+        for rare in ("NotResource", "NotPrincipal"):  # kept only when present
+            if st.get(rare):
+                norm[rare] = _as_list(st[rare]) if rare == "NotResource" else st[rare]
+        out.append(norm)
     return out
 
 
@@ -206,6 +210,21 @@ def _sg_rules(rules) -> list[dict]:
     return out
 
 
+def _boundary(ix: _TfIndex, arn):
+    """The statements of the managed policy a role uses as its permissions boundary."""
+    if not arn:
+        return None
+    stmts = managed_policy_statements(arn)
+    if stmts is not None:
+        return stmts
+    path_name = arn.split(":policy", 1)[-1]  # "/asgard/asgard-workload-boundary"
+    for p in ix.of_type("aws_iam_policy"):
+        v = p["values"]
+        if v.get("arn") == arn or f"{v.get('path') or '/'}{v.get('name')}" == path_name:
+            return parse_policy(_v(v, "policy", p["unknown"]))
+    return UNKNOWN
+
+
 def _build(ix: _TfIndex, source: str) -> list[Resource]:
     res: list[Resource] = []
     by_item: dict[str, Resource] = {}
@@ -269,6 +288,8 @@ def _build(ix: _TfIndex, source: str) -> list[Resource]:
         add(r, "iam_role", r["values"].get("name"), {
             "path": r["values"].get("path", "/"), "inline": {}, "attached": [],
             "trust": parse_policy(_v(r["values"], "assume_role_policy", r["unknown"])),
+            "boundary_arn": r["values"].get("permissions_boundary"),
+            "boundary": _boundary(ix, r["values"].get("permissions_boundary")),
         })
     for kind, ptype, attr in (("aws_iam_user_policy", "aws_iam_user", "user"), ("aws_iam_role_policy", "aws_iam_role", "role")):
         for pol in ix.of_type(kind):

@@ -9,7 +9,7 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: terraform
-    directory: /terraform/asgard
+    directories: [/terraform/asgard, /terraform/gleipnir]
     schedule:
       interval: weekly
   - package-ecosystem: docker

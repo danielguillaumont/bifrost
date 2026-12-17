@@ -1,18 +1,66 @@
 # ---------------------------------------------------------------------------
-# Freyr: the application's service account.
-# Least privilege: read/write only its own prefix in the vault, nothing else.
-# (The long-lived access key is the weak point the incident report calls out:
-#  in production the app would run under an IAM role, with no static key.)
+# The workload boundary: the most any identity the pipeline creates can ever do.
+# A permissions boundary is a ceiling: effective permissions are the overlap of
+# the boundary and the identity's own policies. The deploy role may only create
+# or change roles that carry this boundary (see ManageWorkloadRoles below), so
+# even a hijacked pipeline can't mint an identity with IAM, audit or key powers.
 # ---------------------------------------------------------------------------
-resource "aws_iam_user" "freyr_app" {
-  name = "freyr-app"
-  path = "/service/"
-  tags = { access-tier = "workload" }
+locals {
+  boundary_name = "asgard-workload-boundary"
+  boundary_arn  = "arn:aws:iam::${local.account_id}:policy/asgard/${local.boundary_name}"
 }
 
-resource "aws_iam_user_policy" "freyr_app" {
+resource "aws_iam_policy" "workload_boundary" {
+  name        = local.boundary_name
+  path        = "/asgard/"
+  description = "Ceiling for every workload role: app data only. No IAM, no audit, no key management."
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "AppDataOnly"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
+        Resource = [local.vault_arn, "${local.vault_arn}/app/*"]
+      },
+      {
+        Sid       = "VaultKeyThroughS3Only"
+        Effect    = "Allow"
+        Action    = ["kms:Decrypt", "kms:GenerateDataKey"]
+        Resource  = "*"
+        Condition = { StringEquals = { "kms:ViaService" = "s3.${var.region}.amazonaws.com" } }
+      }
+    ]
+  })
+}
+
+# ---------------------------------------------------------------------------
+# Freyr: the application. It runs on EC2 under an IAM role, so it has no
+# long-lived access key: EC2 hands it temporary credentials that rotate
+# automatically. The only static key left in the account is the one a human
+# made by hand (Höðr's), and that is exactly the one that leaks.
+# ---------------------------------------------------------------------------
+resource "aws_iam_role" "freyr_app" {
+  name                 = "freyr-app"
+  path                 = "/service/"
+  description          = "Freyr's application, on EC2"
+  permissions_boundary = local.boundary_arn
+  tags                 = { access-tier = "workload" }
+  depends_on           = [aws_iam_policy.workload_boundary]
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "freyr_app" {
   name = "vault-app-access"
-  user = aws_iam_user.freyr_app.name
+  role = aws_iam_role.freyr_app.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -40,8 +88,10 @@ resource "aws_iam_user_policy" "freyr_app" {
   })
 }
 
-resource "aws_iam_access_key" "freyr_app" {
-  user = aws_iam_user.freyr_app.name
+resource "aws_iam_instance_profile" "freyr_app" {
+  name = "freyr-app"
+  path = "/service/"
+  role = aws_iam_role.freyr_app.name
 }
 
 # ---------------------------------------------------------------------------
@@ -78,9 +128,11 @@ resource "aws_iam_role" "deploy" {
   })
 }
 
-# Deploy rights are scoped by service and by IAM path: the pipeline can manage
-# /service/ users and /asgard/ roles, but cannot touch any other identity,
-# so a hijacked pipeline still can't mint itself an admin user.
+# A pipeline that can write IAM is admin in disguise: it can write itself any
+# policy. Frigg (attack-path analysis) proves this one isn't, because:
+#   1. it can only create or re-policy roles that carry the workload boundary,
+#   2. it can't touch its own role, the boundary policy, or remove a boundary,
+#   3. it manages buckets but can't read or write the customer data in them.
 resource "aws_iam_role_policy" "deploy" {
   name = "asgard-deploy"
   role = aws_iam_role.deploy.id
@@ -94,14 +146,71 @@ resource "aws_iam_role_policy" "deploy" {
         Resource = "*"
       },
       {
-        Sid    = "ManageScopedIdentities"
+        Sid    = "ManageWorkloadRoles"
         Effect = "Allow"
+        Action = [
+          "iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy",
+          "iam:DetachRolePolicy", "iam:PutRolePermissionsBoundary"
+        ]
+        Resource  = "arn:aws:iam::${local.account_id}:role/service/*"
+        Condition = { StringEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
+      },
+      {
+        Sid    = "MaintainWorkloadRoles"
+        Effect = "Allow"
+        Action = [
+          "iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
+          "iam:ListInstanceProfilesForRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole",
+          "iam:UpdateRoleDescription", "iam:DeleteRole", "iam:CreateInstanceProfile", "iam:GetInstanceProfile",
+          "iam:DeleteInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile"
+        ]
+        Resource = [
+          "arn:aws:iam::${local.account_id}:role/service/*",
+          "arn:aws:iam::${local.account_id}:instance-profile/service/*"
+        ]
+      },
+      {
+        Sid       = "PassWorkloadRolesToEc2Only"
+        Effect    = "Allow"
+        Action    = "iam:PassRole"
+        Resource  = "arn:aws:iam::${local.account_id}:role/service/*"
+        Condition = { StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" } }
+      },
+      {
+        Sid    = "ManagePipelinePolicies"
+        Effect = "Allow"
+        Action = [
+          "iam:CreatePolicy", "iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicyVersions",
+          "iam:CreatePolicyVersion", "iam:DeletePolicyVersion", "iam:DeletePolicy", "iam:TagPolicy"
+        ]
+        Resource = "arn:aws:iam::${local.account_id}:policy/asgard/*"
+      },
+      {
+        Sid      = "ManageGithubTrust"
+        Effect   = "Allow"
+        Action   = ["iam:*OpenIDConnectProvider*"]
+        Resource = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
+      },
+      {
+        Sid      = "NeverTheCustomerData"
+        Effect   = "Deny"
+        Action   = ["s3:GetObject*", "s3:PutObject*", "s3:DeleteObject*", "s3:RestoreObject"]
+        Resource = "${local.vault_arn}/*"
+      },
+      {
+        Sid    = "NeverItsOwnRoleOrTheBoundary"
+        Effect = "Deny"
         Action = ["iam:*"]
         Resource = [
-          "arn:aws:iam::${local.account_id}:user/service/*",
-          "arn:aws:iam::${local.account_id}:role/asgard/*",
-          "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
+          "arn:aws:iam::${local.account_id}:role/asgard/bifrost-deploy",
+          local.boundary_arn
         ]
+      },
+      {
+        Sid      = "NeverRemoveABoundary"
+        Effect   = "Deny"
+        Action   = ["iam:DeleteRolePermissionsBoundary", "iam:DeleteUserPermissionsBoundary"]
+        Resource = "*"
       }
     ]
   })

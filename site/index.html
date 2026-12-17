@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bifröst · a cloud security saga on AWS</title>
-<meta name="description" content="A cloud security pipeline for AWS, told as a Norse saga: Terraform gate, posture and drift, threat detection, automated response and recovery.">
+<meta name="description" content="A cloud security pipeline for AWS, told as a Norse saga: Terraform gate, IAM attack-path analysis, SCP guardrails proven by replay, threat detection, automated response and recovery, compliance as code.">
 <style>
 :root{--bg:#070b18;--bg2:#0d1428;--panel:#111a33;--line:#223056;--ink:#e8edf7;--dim:#9aa7c2;--gold:#f5c76b;--ice:#7dd3fc;
 --ok:#4ade80;--red:#f87171;--pink:#f472b6;--violet:#a78bfa}
@@ -64,7 +64,7 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
   <div class="wrap">
     <div class="kicker">ᛒ Bifröst</div>
     <h1>A cloud security saga<br>on AWS</h1>
-    <p class="tag">One command builds a small AWS environment, guards it, gets attacked, catches the attacker, locks them out, restores the stolen data, and proves everything is back to normal.</p>
+    <p class="tag">One command builds a small AWS environment, predicts how it could be attacked, gets attacked exactly that way, catches the attacker, locks them out, restores the stolen data, and proves the guardrails that would have stopped it break nothing.</p>
     <div class="btns">
       <a class="btn primary" href="dashboard.html">See the live dashboard →</a>
       <a class="btn" href="https://github.com/danielguillaumont/bifrost">View the code</a>
@@ -114,11 +114,11 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
   <div class="wrap">
     <div class="kicker">In plain words</div>
     <h2>What is this?</h2>
-    <p class="lead">Companies run their software on clouds like AWS. A cloud security engineer makes sure nobody can break in, notices quickly if someone does, and can put everything back. Bifröst does all three, automatically, and tells it as a Norse myth so it's easy to follow.</p>
+    <p class="lead">Companies run their software on clouds like AWS. A cloud security engineer works out how someone could break in, stops it, notices quickly if they do, and can put everything back. Bifröst does all of it, automatically, and tells it as a Norse myth so it's easy to follow.</p>
     <div class="grid3">
-      <div class="card"><div class="icon">🛡️</div><h3>Build it safely</h3><p>The whole AWS setup is written as code (Terraform). Every change is checked against 18 security rules <em>before</em> it goes live. Bad changes are blocked.</p></div>
-      <div class="card"><div class="icon">🔭</div><h3>Catch the attack</h3><p>Every action in the account is written to an audit log. Eight detection rules read that log and spot an attacker's moves in order.</p></div>
-      <div class="card"><div class="icon">⚡</div><h3>Fight back and recover</h3><p>The attacker is locked out automatically, and that is <em>proven</em> by trying their keys again. Every stolen file is restored and checked.</p></div>
+      <div class="card"><div class="icon">🧭</div><h3>Predict</h3><p>Every change is checked against 19 security rules <em>before</em> it goes live, and a map of "who could become admin, and how" finds the attack path before any attacker does.</p></div>
+      <div class="card"><div class="icon">🛡️</div><h3>Prevent, and prove it</h3><p>Five organization-wide guardrails are tested against every real action in the audit log: they stop the attack and break nothing the business does.</p></div>
+      <div class="card"><div class="icon">⚡</div><h3>Catch, fight back, recover</h3><p>Nine detection rules spot the attacker. They're locked out (<em>proven</em> by trying their keys again), every file is restored and checked, and an auditor gets a signed-off evidence pack.</p></div>
     </div>
     <p class="quote">In the myth, Loki can't hurt Baldr himself, so he puts a mistletoe dart in blind Höðr's hand. Here, Loki can't reach Baldr's vault himself, so he uses Höðr's leaked password-like key, and the "mistletoe" is one permission too many.</p>
   </div>
@@ -131,13 +131,17 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
     <p class="lead">Each character is one real cloud security job, with the industry tool it stands in for.</p>
     <div class="grid4">
       <div class="card god"><div class="role">Gatekeeper</div><h3>Heimdall</h3><p>Checks every Terraform change before deploy and blocks risky ones.</p><div class="eq">≈ Checkov · tfsec · OPA</div></div>
-      <div class="card god"><div class="role">The law</div><h3>Tyr</h3><p>18 security rules, each mapped to an AWS Security Hub control and NIST.</p><div class="eq">≈ policy as code</div></div>
+      <div class="card god"><div class="role">The law</div><h3>Tyr</h3><p>19 security rules, each mapped to an AWS Security Hub / CIS control and NIST.</p><div class="eq">≈ policy as code</div></div>
+      <div class="card god"><div class="role">Seer</div><h3>Frigg</h3><p>Knows every fate: maps every way an identity could become admin, and the one permission to remove.</p><div class="eq">≈ attack-path analysis · PMapper</div></div>
+      <div class="card god"><div class="role">The chain</div><h3>Gleipnir</h3><p>Five organization guardrails (SCPs), tested on the real audit log before they're rolled out.</p><div class="eq">≈ AWS Organizations SCPs</div></div>
+      <div class="card god"><div class="role">Judge</div><h3>Forseti</h3><p>Decides, like AWS does, whether any call is allowed: the engine behind Frigg and Gleipnir.</p><div class="eq">≈ IAM policy simulator</div></div>
       <div class="card god"><div class="role">Scout</div><h3>Huginn</h3><p>Scans the live account and finds anything changed by hand.</p><div class="eq">≈ AWS Config · Wiz</div></div>
       <div class="card god"><div class="role">Memory</div><h3>Muninn</h3><p>Reads the audit log and detects attacks, step by step.</p><div class="eq">≈ GuardDuty · a SIEM</div></div>
-      <div class="card god"><div class="role">Protector</div><h3>Thor</h3><p>Locks the attacker out, repairs defenses, proves it worked.</p><div class="eq">≈ SOAR · Lambda responders</div></div>
+      <div class="card god"><div class="role">Protector</div><h3>Thor</h3><p>Locks the attacker out, repairs defenses, proves it worked, and reverts risky console changes on his own.</p><div class="eq">≈ SOAR · Lambda responders</div></div>
       <div class="card god"><div class="role">Wisdom</div><h3>Mimir</h3><p>Restores every file from S3 versions and checks each one's fingerprint.</p><div class="eq">≈ AWS Backup</div></div>
       <div class="card god"><div class="role">Messenger</div><h3>Ratatoskr</h3><p>Writes down every API call in the AWS audit-log format.</p><div class="eq">≈ CloudTrail</div></div>
-      <div class="card god villain"><div class="role">Attacker</div><h3>Loki</h3><p>Turns one leaked key into a full account takeover in 8 steps.</p><div class="eq">≈ red team · MITRE ATT&amp;CK</div></div>
+      <div class="card god"><div class="role">Fate</div><h3>The Norns</h3><p>Write the postmortem and grade the account against CIS and NIST, with a hashed evidence pack.</p><div class="eq">≈ Audit Manager · Security Hub</div></div>
+      <div class="card god villain"><div class="role">Attacker</div><h3>Loki</h3><p>Scrapes a key from a public repo and turns it into a full account takeover in 8 steps.</p><div class="eq">≈ red team · MITRE ATT&amp;CK</div></div>
     </div>
   </div>
 </section>
@@ -145,19 +149,20 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
 <section id="saga">
   <div class="wrap">
     <div class="kicker">The saga</div>
-    <h2>Ten acts, one command</h2>
+    <h2>Eleven acts, one command</h2>
     <p class="lead"><code>bifrost saga</code> runs all of this in about two minutes, then draws the dashboard.</p>
     <div class="saga">
-      <div class="step"><div class="num">1</div><div class="body"><h3>Heimdall guards the bridge <span>· the gate</span></h3><p>Loki opens a pull request: "quick partner share + CI access (urgent, pls approve)". It hides a public bucket, SSH open to the internet, and a role any GitHub repo could use with full admin. Heimdall blocks it, pointing at the exact lines.</p><span class="chip">Terraform</span><span class="chip">policy as code</span><span class="chip">SARIF → GitHub</span></div></div>
-      <div class="step"><div class="num">2</div><div class="body"><h3>Bifröst opens <span>· deploy</span></h3><p>The clean code is deployed: a private network, an encrypted vault, an audit trail, an encryption key, alert rules, and a CI role that uses no stored passwords.</p><span class="chip">VPC</span><span class="chip">S3</span><span class="chip">KMS</span><span class="chip">CloudTrail</span><span class="chip">OIDC</span></div></div>
-      <div class="step"><div class="num">3</div><div class="body"><h3>Freyr gets to work <span>· the app</span></h3><p>The app stores 12 customer records and keeps a fingerprint (SHA-256) of each one. Höðr, an engineer, has a normal day from the office network.</p></div></div>
-      <div class="step"><div class="num">4</div><div class="body"><h3>Huginn flies out <span>· posture</span></h3><p>The scout scans the live account. It warns that Höðr's old user was made by hand, isn't in the code, and can rewrite its own permissions. The fix sits in a backlog…</p><span class="chip">CSPM</span><span class="chip">drift</span></div></div>
-      <div class="step loki"><div class="num">5</div><div class="body"><h3>Loki strikes <span>· the attack</span></h3><p>Höðr's key leaks online. Loki uses it to look around, makes himself admin, turns off the audit trail, creates a hidden backdoor user, steals all 12 records, encrypts them for ransom, and tries to delete the encryption key.</p><span class="chip">MITRE ATT&amp;CK · 8 techniques</span></div></div>
+      <div class="step"><div class="num">1</div><div class="body"><h3>Heimdall guards the bridge <span>· the gate</span></h3><p>Loki opens a pull request: "quick partner share + CI access (urgent, pls approve)". It hides a public bucket, SSH open to the internet, and a role any GitHub repo could use with full admin. Heimdall blocks it, pointing at the exact lines, and shows the new attack path it opens: <b>any repository on GitHub → admin</b>.</p><span class="chip">Terraform</span><span class="chip">policy as code</span><span class="chip">attack paths</span><span class="chip">SARIF → GitHub</span></div></div>
+      <div class="step"><div class="num">2</div><div class="body"><h3>Bifröst opens <span>· deploy</span></h3><p>The clean code is deployed: a private network, an encrypted vault, an audit trail, an encryption key, alert rules, and a CI role that uses no stored passwords and can only create roles inside a fence (a permissions boundary).</p><span class="chip">VPC</span><span class="chip">S3</span><span class="chip">KMS</span><span class="chip">CloudTrail</span><span class="chip">OIDC</span></div></div>
+      <div class="step"><div class="num">3</div><div class="body"><h3>Freyr gets to work <span>· the app</span></h3><p>The app stores 12 customer records with short-lived role credentials (no keys to leak) and keeps a fingerprint (SHA-256) of each one. Höðr, an engineer, has a normal day from the office network, then backs up his laptop settings to a public GitHub repo. His AWS key is in there.</p><span class="chip">EC2 role</span></div></div>
+      <div class="step"><div class="num">4</div><div class="body"><h3>Huginn flies out, Frigg sees ahead <span>· posture + attack paths</span></h3><p>The scout warns that Höðr's old user was made by hand and isn't in the code. Frigg goes further: <b>whoever holds Höðr's key can make themselves admin</b>, and names the one permission to delete. The fix sits in a backlog…</p><span class="chip">CSPM</span><span class="chip">drift</span><span class="chip">attack-path analysis</span></div></div>
+      <div class="step loki"><div class="num">5</div><div class="body"><h3>Loki strikes <span>· the attack</span></h3><p>A bot scraping GitHub finds Höðr's key. Loki walks exactly the path Frigg predicted: he looks around, makes himself admin, turns off the audit trail, creates a hidden backdoor user, steals all 12 records, encrypts them for ransom, and tries to delete the encryption key.</p><span class="chip">MITRE ATT&amp;CK · 8 techniques</span></div></div>
       <div class="step"><div class="num">6</div><div class="body"><h3>Muninn remembers <span>· detect</span></h3><p>Every step was recorded. Muninn's rules raise 10 alerts and join them into one incident, even though Loki used two different identities.</p><span class="chip">detection engineering</span><span class="chip">EventBridge</span></div></div>
       <div class="step"><div class="num">7</div><div class="body"><h3>Thor answers <span>· respond</span></h3><p>Save the evidence. Lock both identities out. Restart the audit trail. Save the encryption key. Then try Loki's keys again: every attempt is <b>denied</b>. Only then delete the backdoor.</p><span class="chip">incident response</span><span class="chip">automation</span></div></div>
       <div class="step"><div class="num">8</div><div class="body"><h3>Mimir restores <span>· recover</span></h3><p>The vault kept every old version of every file. Mimir puts the right versions back and checks every fingerprint: 12 of 12 match. Nothing lost.</p><span class="chip">S3 versioning</span><span class="chip">RPO 0</span></div></div>
-      <div class="step"><div class="num">9</div><div class="body"><h3>Huginn checks again <span>· verify</span></h3><p>Terraform confirms the account matches its code exactly. The posture score is back to 100.</p></div></div>
-      <div class="step"><div class="num">10</div><div class="body"><h3>The Norns write it down <span>· learn</span></h3><p>A blameless postmortem: what happened, what we did, the root cause, and six fixes so it can't happen again.</p></div></div>
+      <div class="step"><div class="num">9</div><div class="body"><h3>Gleipnir is forged <span>· prevent</span></h3><p>Five organization guardrails are tested against <em>every</em> action in the audit log: they would have stopped 45 of Loki's 46 calls (the last one can't be blocked by anyone) and broken 0 of 338 normal ones. Safe to roll out.</p><span class="chip">SCPs</span><span class="chip">IAM policy engine</span></div></div>
+      <div class="step"><div class="num">10</div><div class="body"><h3>Huginn checks again <span>· verify</span></h3><p>On-call opens SSH to the whole internet "just for a minute". A real-time rule fires and the change is reverted automatically. Terraform confirms the account matches its code; no attack paths left; score back to 100.</p><span class="chip">auto-remediation</span></div></div>
+      <div class="step"><div class="num">11</div><div class="body"><h3>The Norns write it down <span>· govern</span></h3><p>A blameless postmortem, a CIS v3.0.0 and NIST 800-53 compliance report where every control points at its evidence, and a fingerprinted evidence pack an auditor can re-check.</p><span class="chip">compliance as code</span></div></div>
     </div>
   </div>
 </section>
@@ -168,6 +173,7 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
     <h2>Every move Loki made, caught</h2>
     <table class="atk">
       <tr><th>Loki's move</th><th>What it means</th><th>Caught by</th></tr>
+      <tr><td>Credential access</td><td>A bot scrapes Höðr's public dotfiles for AWS keys</td><td>Outside AWS: secret scanning with push protection is the fix</td></tr>
       <tr><td>Initial access</td><td>Logs in with Höðr's leaked key from the internet</td><td>MUN-01 key used from a new external IP</td></tr>
       <tr><td>Discovery</td><td>Probes what the key can do; four calls are denied</td><td>MUN-02 burst of access-denied errors</td></tr>
       <tr><td>Privilege escalation</td><td>Writes himself an "allow everything" policy</td><td>MUN-03 admin granted (real-time rule too)</td></tr>
@@ -185,11 +191,11 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
     <div class="kicker">The result</div>
     <h2>Asgard stands</h2>
     <div class="stats">
-      <div class="stat"><b>6</b><span>blocking problems found in Loki's pull request, before deploy</span></div>
+      <div class="stat"><b>1 / 1</b><span>predicted attack path that Loki then walked</span></div>
       <div class="stat"><b>10 → 1</b><span>alerts joined into a single incident with the full story</span></div>
       <div class="stat"><b>&lt; 1 s</b><span>from detection to the attacker being locked out (proven)</span></div>
       <div class="stat"><b>12 / 12</b><span>files restored, every fingerprint checked</span></div>
-      <div class="stat"><b>0</b><span>records lost (RPO)</span></div>
+      <div class="stat"><b>45 / 46</b><span>attack calls the guardrails stop, with 0 normal calls broken</span></div>
       <div class="stat"><b>97 → 100</b><span>security score before the attack → after the cleanup</span></div>
     </div>
     <p style="margin-top:22px"><a class="btn primary" href="dashboard.html">Open the dashboard from the latest run →</a> &nbsp; <a href="reports/postmortem.md">Read the postmortem</a></p>
@@ -206,13 +212,14 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
         <li>Every API call is signed and checked by IAM. "Access denied" really is denied</li>
         <li>Audit records in the real CloudTrail format: the rules run on real AWS logs too</li>
         <li>S3 versions, encryption key states, alert rules</li>
-        <li>CI on every push: 21 tests including the full saga, a security gate, a container build</li>
+        <li>CI on every push: 53 tests including the full saga, a security gate, CodeQL, secret and dependency scans, an image scan with an SBOM, signed build provenance</li>
       </ul></div>
       <div class="card"><h3>Pretend</h3><ul>
         <li>AWS itself: a local emulator (moto), so the attack is safe and free</li>
         <li>CloudTrail's recorder: a small proxy writes the same records</li>
         <li>The customers: synthetic names and data</li>
-        <li>The leak: Loki is given the key; no real secret ever leaves the laptop</li>
+        <li>The leak: the "public" repo is a local folder; no real secret ever leaves the laptop</li>
+        <li>The guardrails: tested by replaying the log through an IAM engine, since the emulator has no AWS Organizations</li>
       </ul></div>
     </div>
   </div>

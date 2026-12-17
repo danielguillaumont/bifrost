@@ -173,6 +173,15 @@ def describe_response(service: str, name: str, status: int, headers, body: bytes
             "userName": user.group(1).decode() if user else None,
             "status": "Active",
         }
+    if name in ("AssumeRole", "AssumeRoleWithWebIdentity"):
+        kid = re.search(rb"<AccessKeyId>([^<]+)</AccessKeyId>", body)
+        arn = re.search(rb"<AssumedRoleUser>.*?<Arn>([^<]+)</Arn>", body, re.S)
+        rid = re.search(rb"<AssumedRoleId>([^<]+)</AssumedRoleId>", body)
+        exp = re.search(rb"<Expiration>([^<]+)</Expiration>", body)
+        elements["credentials"] = {"accessKeyId": kid.group(1).decode() if kid else None,
+                                   "expiration": exp.group(1).decode() if exp else None}
+        elements["assumedRoleUser"] = {"arn": arn.group(1).decode() if arn else None,
+                                       "assumedRoleId": rid.group(1).decode() if rid else None}
     if service == "s3" and headers.get("x-amz-version-id"):
         elements["x-amz-version-id"] = headers["x-amz-version-id"]
         if headers.get("x-amz-delete-marker"):
@@ -199,6 +208,12 @@ class Recorder:
         if key_id not in self._identities:
             self._identities[key_id] = self._lookup(key_id)
         ident = self._identities[key_id]
+        if ident.get("type") == "AssumedRole":
+            return {"type": "AssumedRole", "principalId": ident["principalId"], "arn": ident["arn"],
+                    "accountId": realm.ACCOUNT_ID, "accessKeyId": key_id,
+                    "sessionContext": {"sessionIssuer": ident["issuer"]}}
+        if (ident.get("arn") or "").split(":user", 1)[-1].startswith("/aws-service/"):
+            return {"type": "AWSService", "invokedBy": ident["userName"]}
         return {
             "type": "IAMUser" if ident.get("userName") else "Unknown",
             "principalId": key_id,
@@ -206,6 +221,20 @@ class Recorder:
             "accountId": realm.ACCOUNT_ID,
             "accessKeyId": key_id,
             "userName": ident.get("userName"),
+        }
+
+    def _remember_session(self, event: dict) -> None:
+        """Temporary keys from AssumeRole belong to that role session from now on."""
+        el = event.get("responseElements") or {}
+        kid = (el.get("credentials") or {}).get("accessKeyId")
+        if not kid:
+            return
+        role_arn = (event.get("requestParameters") or {}).get("roleArn", "")
+        self._identities[kid] = {
+            "type": "AssumedRole", "arn": el["assumedRoleUser"]["arn"],
+            "principalId": f"{el['assumedRoleUser']['assumedRoleId']}",
+            "issuer": {"type": "Role", "arn": role_arn, "userName": role_arn.rsplit("/", 1)[-1],
+                       "accountId": realm.ACCOUNT_ID},
         }
 
     def record(self, req: dict, resp: dict, source_ip: str, user_agent: str) -> dict:
@@ -230,6 +259,7 @@ class Recorder:
         if "errorCode" in resp:
             event["errorCode"] = resp["errorCode"]
             event["errorMessage"] = resp["errorMessage"]
+        self._remember_session(event)
         line = json.dumps(event)
         with self._lock:
             self.events.append(event)
@@ -275,6 +305,16 @@ class _Handler(BaseHTTPRequestHandler):
         status, rheaders = resp.status, resp.headers
         conn.close()
 
+        # Record first, then answer: once a caller has its response, its event is in the trail.
+        try:
+            req = describe_request(self.command, self.path, self.headers, body)
+            res = describe_response(req["service"], req["eventName"], status, rheaders, data)
+            # Callers tag their origin; untagged traffic is the local CI runner (Terraform).
+            source_ip = self.headers.get("X-Forwarded-For") or realm.IP_TERRAFORM
+            self.recorder.record(req, res, source_ip, self.headers.get("User-Agent", ""))
+        except Exception as exc:  # noqa: BLE001 - never let logging break the API call
+            print(f"[ratatoskr] could not record {self.command} {self.path}: {exc}")
+
         self.send_response(status)
         for k, v in rheaders.items():
             if k.lower() in ("transfer-encoding", "content-length", "connection"):
@@ -284,15 +324,6 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
-
-        try:
-            req = describe_request(self.command, self.path, self.headers, body)
-            res = describe_response(req["service"], req["eventName"], status, rheaders, data)
-            # Callers tag their origin; untagged traffic is the local CI runner (Terraform).
-            source_ip = self.headers.get("X-Forwarded-For") or realm.IP_TERRAFORM
-            self.recorder.record(req, res, source_ip, self.headers.get("User-Agent", ""))
-        except Exception as exc:  # never let logging break the API call
-            print(f"[ratatoskr] could not record {self.command} {self.path}: {exc}")
 
     do_GET = do_PUT = do_POST = do_DELETE = do_HEAD = do_PATCH = _forward
 

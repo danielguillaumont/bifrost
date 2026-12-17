@@ -98,6 +98,39 @@ class Playbook:
             self.log("Eradicate", "Deleted IAM user (keys, policies, user)", user)
 
 
+# --------------------------------------------------------------------------
+# Auto-remediation: one small, safe, reversible action per detection
+# --------------------------------------------------------------------------
+
+def remediate(clients, alert: dict, trail: list[dict]) -> list[dict]:
+    """Undo what a real-time alert found, if there's a registered fix for it."""
+    fix = REMEDIATIONS.get(alert["detection"])
+    if not fix:
+        return []
+    events = [e for e in trail if e.get("eventID") in set(alert["event_ids"])]
+    return [r for e in events for r in fix(clients, e)]
+
+
+def _revoke_open_ingress(clients, event: dict) -> list[dict]:
+    from .muninn import open_ingress, params
+
+    p = params(event)
+    group = p.get("groupId")
+    out = []
+    for rule in open_ingress(p):
+        open_cidrs = [c for c in rule["cidrs"] if c in ("0.0.0.0/0", "::/0")]
+        perm = {"IpProtocol": str(rule.get("protocol") or "tcp"), "FromPort": rule["from"], "ToPort": rule["to"],
+                "IpRanges": [{"CidrIp": c} for c in open_cidrs if ":" not in c],
+                "Ipv6Ranges": [{"CidrIpv6": c} for c in open_cidrs if ":" in c]}
+        clients("ec2").revoke_security_group_ingress(GroupId=group, IpPermissions=[perm])
+        out.append({"action": "Revoked internet-open ingress", "target": f"{group} port {rule['from']}-{rule['to']}",
+                    "at": realm.iso()})
+    return out
+
+
+REMEDIATIONS = {"MUN-09": _revoke_open_ingress}
+
+
 def iam_users(incident: dict) -> list[str]:
     """Identities in the incident that are IAM user names."""
     return [i for i in incident["identities"] if i and not i.startswith("arn:") and i != "anonymous"]

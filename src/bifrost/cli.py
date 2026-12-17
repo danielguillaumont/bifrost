@@ -5,8 +5,12 @@
     bifrost gate --plan plan.json      Heimdall on a real `terraform show -json` plan
     bifrost muninn trail/*.json        Muninn on a real CloudTrail export
     bifrost huginn --live              Huginn read-only on a real AWS account (your AWS credentials)
+    bifrost leaks .                    secret scan a folder (SARIF for GitHub code scanning)
+    bifrost paths --plan plan.json     Frigg: attack paths in a Terraform plan (or --live for an account)
+    bifrost guardrails trail/*.json    Gleipnir: replay CloudTrail through the SCPs (impact + attack stopped)
     bifrost report                     re-render the dashboard from the last saga's JSON
-    bifrost laws                       list Tyr's laws and Muninn's detections
+    bifrost verify-evidence            re-hash the last run's evidence pack
+    bifrost laws                       list Tyr's laws, Muninn's detections and the guardrails
 """
 
 from __future__ import annotations
@@ -16,7 +20,8 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, heimdall, huginn, muninn, realm, saga, terraform, tyr
+from . import __version__, compliance, frigg, gleipnir, heimdall, huginn, leaks, muninn, realm, saga, terraform, tyr
+from .model import from_plan
 from .realm import paint, say, sev
 
 
@@ -31,7 +36,8 @@ def _utf8_console() -> None:
 def cmd_saga(args) -> int:
     summary = saga.run(realm.Home.at(args.home))
     ok = (summary["contained"] and summary["recovery"]["rpo_objects_lost"] == 0
-          and summary["posture_after"]["drift"] == 0 and summary["posture_after"]["terraform_exit_code"] == 0)
+          and summary["posture_after"]["drift"] == 0 and summary["posture_after"]["terraform_exit_code"] == 0
+          and summary["posture_after"]["attack_paths"] == 0 and summary["guardrails"]["legit_broken"] == 0)
     return 0 if ok else 1
 
 
@@ -108,6 +114,73 @@ def cmd_huginn(args) -> int:
     return 0
 
 
+def cmd_leaks(args) -> int:
+    report = leaks.scan(Path(args.folder))
+    if args.sarif:
+        realm.write_json(Path(args.sarif), leaks.to_sarif(report))
+    say(f"Heimdall secrets: {report['files']} files scanned · {len(report['leaks'])} secrets")
+    for x in report["leaks"]:
+        say(f"  {sev(x['severity'])} {x['rule']:<13} {x['file']}:{x['line']}  {x['title']} {x['preview']}")
+    return 1 if report["leaks"] else 0
+
+
+def cmd_paths(args) -> int:
+    if args.plan:
+        resources = from_plan(realm.read_json(Path(args.plan)))
+    elif args.live:
+        import boto3
+
+        session = boto3.Session(profile_name=args.profile) if args.profile else boto3.Session()
+        resources = huginn.inventory(lambda svc: session.client(svc))
+    else:
+        sys.exit("give --plan plan.json or --live")
+    scps = gleipnir.load() if args.with_guardrails else None
+    report = frigg.Graph(resources, scps=scps).analyze()
+    say(f"Frigg: {report['principals']} identities · {report['edges']} edges · {len(report['paths'])} paths · "
+        f"{len(report['findings'])} dangerous")
+    for p in report["paths"]:
+        say(f"  {sev(p['severity'] if p['severity'] in ('critical', 'high') else 'low')} {p['entry']}: {p['summary']}")
+        for h in p["hops"]:
+            say(paint(f"      via {h['via']} ({h['technique']}) granted by {h['grant']}", "2"))
+    if args.out:
+        realm.write_json(Path(args.out), report)
+    return 1 if report["findings"] else 0
+
+
+def cmd_guardrails(args) -> int:
+    scps = gleipnir.load(Path(args.scp_dir) if args.scp_dir else None)
+    for name, doc in scps:
+        if gleipnir.size(doc) > gleipnir.SCP_SIZE_LIMIT:
+            say(f"  {name}: {gleipnir.size(doc)} characters, over the {gleipnir.SCP_SIZE_LIMIT} SCP limit")
+            return 1
+    events = muninn.load(args.files)
+    attack_keys = set(args.attacker_key or [])
+    attack_ips = set(args.attacker_ip or [])
+    result = gleipnir.replay(events, scps, attack_keys, attack_ips)
+    say(f"Gleipnir: {len(events)} CloudTrail records through {len(scps)} SCPs")
+    for g in result["guardrails"]:
+        say(f"  {g['name']:<34} attack calls blocked {g['attack_calls_blocked']:>4} · legitimate calls broken {g['legit_calls_broken']:>4}")
+        for b in g["broken"]:
+            say(paint(f"      would break: {b['action']} by {b['who']} at {b['time']}", "33"))
+    say(f"  all together: {result['attack_blocked']}/{result['attack_calls']} attack calls blocked · "
+        f"{result['legit_broken']}/{result['legit_calls']} legitimate calls broken")
+    if args.out:
+        realm.write_json(Path(args.out), result)
+    return 1 if result["legit_broken"] else 0
+
+
+def cmd_verify_evidence(args) -> int:
+    home = realm.Home.at(args.home)
+    problems = compliance.verify_pack(home.reports, [home.dir("trail"), home.dir("evidence")])
+    if problems:
+        for p in problems:
+            say(f"  {paint('TAMPERED', '1;31')} {p}")
+        return 1
+    manifest = realm.read_json(home.reports / compliance.MANIFEST)
+    say(f"evidence pack intact: {len(manifest['files'])} files · sha256 {manifest['pack_sha256']}")
+    return 0
+
+
 def cmd_report(args) -> int:
     reports = realm.Home.at(args.home).reports
     saga.write_reports(reports)
@@ -120,10 +193,15 @@ def cmd_laws(_args) -> int:
     for lw in tyr.catalog():
         scope = " (live only)" if lw["live_only"] else ""
         say(f"  {sev(lw['severity'])} {lw['id']:<11} {lw['control']:<16} {lw['csf']:<8} {lw['title']}{scope}")
+    lw = heimdall.PATH_RULE
+    say(f"  {sev(lw.severity)} {lw.id:<11} {'(Frigg)':<16} {lw.csf:<8} {lw.title}")
     say(paint("\nMuninn's detections (run on CloudTrail records)", "1"))
     for d in muninn.DETECTIONS:
         rt = " (+ real-time EventBridge rule)" if d.realtime else ""
         say(f"  {sev(d.severity)} {d.id:<7} {d.technique:<10} {d.tactic:<21} {d.title}{rt}")
+    say(paint("\nGleipnir's guardrails (SCPs in terraform/gleipnir/scp)", "1"))
+    for name, doc in gleipnir.load():
+        say(f"  {name:<34} {len(doc['Statement'])} statement(s) · {gleipnir.size(doc)}/{gleipnir.SCP_SIZE_LIMIT} chars")
     return 0
 
 
@@ -155,6 +233,28 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--out", help="write the report as JSON here")
     h.set_defaults(fn=cmd_huginn)
 
+    lk = sub.add_parser("leaks", help="Heimdall's hearing: scan a folder for committed secrets")
+    lk.add_argument("folder", nargs="?", default=".")
+    lk.add_argument("--sarif", help="write SARIF (GitHub code scanning) here")
+    lk.set_defaults(fn=cmd_leaks)
+
+    pa = sub.add_parser("paths", help="Frigg: IAM attack paths in a plan or a live account")
+    pa.add_argument("--plan", help="a `terraform show -json` plan file")
+    pa.add_argument("--live", action="store_true", help="read IAM from a real account (read-only, your credentials)")
+    pa.add_argument("--profile", help="AWS profile name (with --live)")
+    pa.add_argument("--with-guardrails", action="store_true", help="evaluate with the Gleipnir SCPs in place")
+    pa.add_argument("--out", help="write the report as JSON here")
+    pa.set_defaults(fn=cmd_paths)
+
+    gr = sub.add_parser("guardrails", help="Gleipnir: replay CloudTrail through the SCPs before rolling them out")
+    gr.add_argument("files", nargs="+", help="CloudTrail .json / .json.gz / .jsonl files")
+    gr.add_argument("--scp-dir", help="folder of SCP JSON files (default terraform/gleipnir/scp)")
+    gr.add_argument("--attacker-key", action="append", help="access key id to count as attack traffic")
+    gr.add_argument("--attacker-ip", action="append", help="source IP to count as attack traffic")
+    gr.add_argument("--out", help="write the result as JSON here")
+    gr.set_defaults(fn=cmd_guardrails)
+
+    sub.add_parser("verify-evidence", help="re-hash the evidence pack of the last saga run").set_defaults(fn=cmd_verify_evidence)
     sub.add_parser("report", help="re-render the dashboard and postmortem from the last saga").set_defaults(fn=cmd_report)
     sub.add_parser("laws", help="list every rule and detection").set_defaults(fn=cmd_laws)
 

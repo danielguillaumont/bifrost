@@ -18,11 +18,10 @@ output "admin_security_group_id" {
   value = aws_security_group.admin.id
 }
 
-output "app_access_key_id" {
-  value = aws_iam_access_key.freyr_app.id
+output "app_role_arn" {
+  value = aws_iam_role.freyr_app.arn
 }
 
-output "app_secret_access_key" {
-  value     = aws_iam_access_key.freyr_app.secret
-  sensitive = true
+output "workload_boundary_arn" {
+  value = aws_iam_policy.workload_boundary.arn
 }
