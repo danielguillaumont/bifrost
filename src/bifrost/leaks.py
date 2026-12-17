@@ -117,17 +117,18 @@ def scrub(text: str) -> tuple[str, int]:
     or the word EXAMPLE must not switch the filter off."""
     out, n = [], 0
     for line in text.split("\n"):
-        spans: list[tuple[int, int]] = []
+        spans: list[tuple[int, int, str]] = []
         for rule in RULES:
             for m in rule.pattern.finditer(line):
                 start, end = m.span(rule.group)
-                if any(start < b and a < end for a, b in spans) or m.group(rule.group) in DOC_EXAMPLES:
+                if any(start < b and a < end for a, b, _ in spans) or m.group(rule.group) in DOC_EXAMPLES:
                     continue
                 if entropy(m.group(rule.group)) < rule.min_entropy:
                     continue
-                spans.append((start, end))
-        for start, end in sorted(spans, reverse=True):
-            line = line[:start] + redact(line[start:end]) + line[end:]
+                spans.append((start, end, rule.id))
+        for start, end, rule_id in sorted(spans, reverse=True):
+            # nothing of the value leaves, not even the short prefix the local scan results show
+            line = line[:start] + f"[REDACTED:{rule_id}]" + line[end:]
         n += len(spans)
         out.append(line)
     return "\n".join(out), n

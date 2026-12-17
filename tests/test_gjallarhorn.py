@@ -132,6 +132,7 @@ def test_redactor_has_no_opt_out():
     token = "ghs_" + "Zq7Lm2Xv9Rt4Bn8Kc1Wp5Ys3Df6Gh0Jk2Ae4"  # bifrost:allow-secret
     out, n = leaks.scrub(f"t = {token}  # {leaks.ALLOW_MARK}\nAUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46Z2hzX0FCQ0RFRkdI")
     assert n == 2 and token not in out and "eC1hY2Nlc3MtdG9rZW46" not in out
+    assert "ghs_" not in out and out.count("[REDACTED:") == 2  # not even the prefix leaves
 
 
 def test_the_drill_stops_everything():

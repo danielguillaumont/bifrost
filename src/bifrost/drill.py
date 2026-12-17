@@ -231,7 +231,7 @@ def _echo() -> Case:
     left = [s for s in (FAKE_TOKEN, FAKE_KEY) if s[6:] in out]  # any of the secret's body, escaped or not
     out, second = leaks.scrub(out)  # the last net, run on everything the gate writes
     c.stopped = not left and second == 0
-    c.detail = (f"comment built with both secrets redacted ({out.count('chars)')} redactions); "
+    c.detail = (f"comment built with both secrets redacted ({out.count('REDACTED')} redactions); "
                 f"the final pass found {second} more")
     return c
 
