@@ -1,253 +1,260 @@
-"""Hliðskjálf: Odin's high seat. From it he can see into every realm at once.
+"""Hliðskjálf: Odin's high seat, from which he can see all nine realms.
 
-Builds one self-contained HTML page from the latest reports. No server, no JavaScript framework.
+Writes two things at the end of the saga:
+  - postmortem.md   a blameless post-incident review, told by the three Norns:
+                    Urðr (what happened), Verðandi (what we did), Skuld (what we will change)
+  - index.html      a single-file dashboard of the whole run
 """
 
 from __future__ import annotations
 
 from html import escape
-from pathlib import Path
 
-from .common import Realms, iso, read_report
+from . import muninn
 
-PILL = {"critical": "red", "high": "red", "medium": "amber", "low": "grey", "ok": "green", "warning": "amber",
-        "matched": "green", "orphan study": "amber", "scheduled": "blue", "P1": "red", "P2": "amber",
-        "lost · resend": "red"}
+SEV_CLASS = {"critical": "crit", "high": "high", "medium": "med", "low": "low"}
 
-GODS = [
-    ("Midgard", "The hospital", "On-prem RIS and scanners: the customer site you integrate with"),
-    ("Bifröst", "Hybrid link + gateway", "Site-to-site VPN / ExpressRoute, DICOM C-STORE/C-ECHO, HL7 over MLLP"),
-    ("Asgard", "Azure", "The SaaS PACS: VMs, load balancer, SQL AlwaysOn, Blob, Key Vault"),
-    ("Heimdall", "Security audit", "Audit and apply Azure security best practices, IAM, compliance controls"),
-    ("Huginn & Muninn", "Monitoring", "Live checks plus Azure Monitor / Log Analytics telemetry"),
-    ("Iðunn", "Patching", "Keep everything current from OS level up to application level"),
-    ("Mímir", "Backup", "Backup and restore routines with checksums and retention"),
-    ("Ragnarök", "DR drill", "Prove the restore works; measure RTO and RPO"),
-    ("Gjallarhorn", "Incidents", "Escalate, own and communicate until resolved"),
+ACTS = [
+    ("1", "Heimdall", "Gate", "Protect", "Terraform plans scanned before deploy"),
+    ("2", "Bifröst", "Deploy", "Protect", "terraform apply builds Asgard"),
+    ("3", "Freyr", "Workload", "Identify", "the app writes customer data"),
+    ("4", "Huginn", "Posture", "Identify", "live scan + drift vs Terraform"),
+    ("5", "Loki", "Attack", "Red team", "a leaked key becomes an account takeover"),
+    ("6", "Muninn", "Detect", "Detect", "CloudTrail detections → one incident"),
+    ("7", "Thor", "Respond", "Respond", "contain, repair, verify, eradicate"),
+    ("8", "Mimir", "Recover", "Recover", "restore from S3 versions, verify hashes"),
+    ("9", "Huginn", "Verify", "Identify", "no drift, posture back to 100"),
+    ("10", "Norns", "Learn", "Govern", "blameless postmortem"),
 ]
 
+
+def _t(iso: str) -> str:
+    return iso[11:23] if iso and len(iso) > 19 else iso
+
+
+def _dur(seconds: float) -> str:
+    return f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.2f} s"
+
+
+# --------------------------------------------------------------------------
+# Postmortem
+# --------------------------------------------------------------------------
+
+def postmortem(summary, inc, attack, response, rec, before, after) -> str:
+    d = summary["detect"]
+    by_tech = {a["technique"]: a for a in inc["alerts"]}
+    lines = [
+        f"# Post-incident review · {inc['id']} · {inc['title']}",
+        "",
+        "_Blameless format: we look at how the system allowed this, not who to blame._",
+        "",
+        "## Summary",
+        "",
+        f"An access key belonging to **hodr** (an engineer's IAM user created by hand, outside Terraform) leaked "
+        f"in a public dotfiles repository. An attacker used it from `{attack['attacker_ip']}` to escalate to admin through "
+        f"an over-broad `iam:PutUserPolicy` permission, stop CloudTrail, create a backdoor user, download "
+        f"{len(attack['objects_touched'])} customer records, overwrite them with ciphertext, and schedule the KMS key "
+        f"for deletion.",
+        "",
+        f"Muninn raised **{d['alerts']} alerts** across **{len(d['techniques'])} ATT&CK techniques** and correlated them into "
+        f"**one incident**. Thor contained it automatically and proved containment by replaying the attacker's keys "
+        f"(all denied). Mimir restored all {rec['objects']} objects from S3 versions; every SHA-256 matched.",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Time to detect (first malicious call → incident) | {_dur(d['mttd_seconds'])} |",
+        f"| Time to contain (incident → containment verified) | {_dur(response['time_to_contain_seconds'])} |",
+        f"| Data stolen | {len(attack['objects_touched'])} synthetic customer records (confidentiality impact: yes) |",
+        f"| Data lost (RPO) | {rec['rpo_objects_lost']} objects |",
+        f"| Recovery time (RTO) | {rec['rto_ms']} ms |",
+        f"| Posture score before → after | {before['score']} → {after['score']} |",
+        "",
+        "_The emulator runs at machine speed; in a real account the same pipeline works in seconds to minutes, "
+        "bounded by CloudTrail delivery (~5 min) or EventBridge (near real time)._",
+        "",
+        "## Urðr · what happened (timeline, UTC)",
+        "",
+        "| Time | ATT&CK | Tactic | Attacker action | Detected by |",
+        "|---|---|---|---|---|",
+    ]
+    for s in attack["steps"]:
+        a = by_tech.get(s["technique"])
+        det = f"{a['detection']} {a['title']}" if a else "—"
+        lines.append(f"| {_t(s['at'])} | {s['technique']} | {s['tactic']} | {s['what']} | {det} |")
+    lines += ["", "## Verðandi · what we did (response)", "", "| Phase | Action | Target | Result |", "|---|---|---|---|"]
+    for a in response["actions"]:
+        lines.append(f"| {a['phase']} | {a['action']} | `{a['target']}` | {a['result']} |")
+    lines += [
+        "",
+        f"Evidence: `{response['evidence']['records']}` CloudTrail records, SHA-256 `{response['evidence']['sha256']}`.",
+        "",
+        "## Root cause (five whys)",
+        "",
+        "1. **Why could the attacker get admin?** hodr's user had `iam:PutUserPolicy` on `*`, so it could write itself any policy.",
+        "2. **Why did it have that?** It was added by hand two years ago to avoid waiting on permission tickets.",
+        "3. **Why wasn't it caught?** It was never in Terraform, so Heimdall never saw it. Huginn *did* flag it "
+        "(TYR-IAM-02 and unmanaged drift) but the finding sat in a backlog.",
+        "4. **Why was a long-lived key usable from the internet?** Static IAM user keys work from anywhere; "
+        "nothing tied them to the corporate network or to MFA.",
+        "5. **Why did the data survive?** Versioning on the vault (a Tyr law), and Thor cancelled the KMS key deletion "
+        "inside the waiting period.",
+        "",
+        "## Skuld · what we will change (action items)",
+        "",
+        "| # | Action | Type | Control |",
+        "|---|---|---|---|",
+        "| 1 | Move humans to IAM Identity Center (SSO, MFA, short-lived credentials); no IAM users for people | Prevent | — |",
+        "| 2 | Import every hand-made resource into Terraform or delete it; Huginn drift findings get a 7-day SLA | Prevent | — |",
+        "| 3 | SCP: deny `cloudtrail:StopLogging`, `kms:ScheduleKeyDeletion` and `iam:CreateUser` outside the pipeline role | Prevent | CloudTrail.1, KMS.3 |",
+        "| 4 | Enable S3 Object Lock (governance mode) on the vault so versions can't be deleted either | Recover | S3.15 |",
+        "| 5 | Secret scanning + push protection on every repo; auto-quarantine any key AWS reports as exposed | Detect | — |",
+        "| 6 | Condition hodr-style keys on `aws:SourceIp` / `aws:ViaAWSService` where static keys must remain | Protect | — |",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------
+# Dashboard
+# --------------------------------------------------------------------------
+
 CSS = """
-:root{--bg:#0b1020;--panel:#121a30;--line:#24304f;--text:#e7ecf7;--muted:#93a0bd;
---red:#ff6b6b;--amber:#ffbe55;--green:#4cd69a;--blue:#6aa8ff;--grey:#8a94ad}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
-font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
-.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 64px}
-.rainbow{height:4px;background:linear-gradient(90deg,#ff5f6d,#ffc371,#f9f871,#4cd69a,#6aa8ff,#a66cff)}
-h1{font-size:30px;margin:18px 0 2px;letter-spacing:.3px}h2{font-size:18px;margin:0 0 4px}
-.sub{color:var(--muted);margin:0 0 4px}.tiny{color:var(--muted);font-size:12.5px}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:22px 0}
+:root{--bg:#0b1020;--panel:#121a2e;--panel2:#18223b;--ink:#e6ebf5;--dim:#93a0b8;--line:#25314d;
+--accent:#7dd3fc;--gold:#f5c76b;--ok:#4ade80;--crit:#f472b6;--high:#f87171;--med:#fbbf24;--low:#60a5fa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:28px;margin:0}h2{font-size:19px;margin:34px 0 12px;display:flex;gap:10px;align-items:baseline}
+h2 small{color:var(--dim);font-weight:400;font-size:14px}
+.sub{color:var(--dim);margin:4px 0 22px}.rune{color:var(--gold)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.kpi b{display:block;font-size:26px;line-height:1.2}.kpi span{color:var(--muted);font-size:12.5px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:16px 0}
-.card header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
-.card header .who{color:var(--muted);font-size:13px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}td:first-child,td code{white-space:nowrap}.grid2 .card{margin:0}
-table{width:100%;border-collapse:collapse;font-size:13.5px}
-th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:6px 8px}
-td{border-bottom:1px solid #1b2542;padding:7px 8px;vertical-align:top}
-.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
-.pill.red{background:#ff6b6b22;color:var(--red)}.pill.amber{background:#ffbe5522;color:var(--amber)}
-.pill.green{background:#4cd69a22;color:var(--green)}.pill.blue{background:#6aa8ff22;color:var(--blue)}
-.pill.grey{background:#8a94ad22;color:var(--grey)}
-code,pre{font-family:Consolas,"Cascadia Mono",monospace;font-size:12.5px}
-pre{background:#0a0f1e;border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;margin:6px 0 2px}
-details summary{cursor:pointer;color:var(--blue);font-size:12.5px}
-ol{margin:6px 0 0 0;padding-left:20px}ol li{margin:3px 0}
-.timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 12px}
-.step{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#0f1630}
-.step b{display:block;font-size:13px}.step span{color:var(--muted);font-size:12.5px}
-.step.bad{border-color:#ff6b6b66}.lesson{color:var(--muted);font-size:13.5px}
-.gods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.god{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.god b{color:#cdb6ff}.god i{color:var(--muted);font-style:normal;font-size:12.5px;display:block}
-svg text{font-family:"Segoe UI",system-ui,sans-serif}
-@media(max-width:1100px){.grid2{grid-template-columns:1fr}}@media(max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}.timeline,.gods{grid-template-columns:1fr}}
+.kpi b{display:block;font-size:24px;margin:2px 0}.kpi span{color:var(--dim);font-size:13px}
+.kpi.good b{color:var(--ok)}.kpi.bad b{color:var(--high)}
+.acts{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin-top:22px}
+.act{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:12px;min-height:92px}
+.act i{font-style:normal;color:var(--gold);font-weight:700}.act b{display:block;font-size:13px}
+.act em{display:inline-block;font-style:normal;font-size:10.5px;padding:1px 6px;border-radius:99px;background:var(--panel2);color:var(--accent);margin:3px 0}
+.act.loki{border-color:#7f1d1d;background:#1f1020}.act.loki i{color:var(--high)}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--panel2);color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}td:nth-child(2) code{white-space:nowrap}code{font:12.5px ui-monospace,Consolas,monospace;color:var(--accent)}
+.sev{display:inline-block;min-width:64px;text-align:center;font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;text-transform:uppercase}
+.crit{background:#4a1238;color:var(--crit)}.high{background:#451a1a;color:var(--high)}.med{background:#45350f;color:var(--med)}.low{background:#132c4d;color:var(--low)}
+.okc{color:var(--ok);font-weight:600}.badc{color:var(--high);font-weight:600}.dim{color:var(--dim)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.matrix{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.tac{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.tac h4{margin:0 0 8px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.tech{background:#3b1530;border:1px solid #6b2152;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:6px}
+.tech b{color:var(--crit)}.tech span{display:block;color:var(--ink)}
+.note{background:var(--panel);border-left:3px solid var(--gold);padding:10px 14px;border-radius:8px;color:var(--dim);margin-top:12px}
+footer{margin-top:40px;color:var(--dim);font-size:13px}
+@media(max-width:900px){.acts{grid-template-columns:repeat(5,1fr)}.two{grid-template-columns:1fr}.matrix{grid-template-columns:repeat(2,1fr)}}
 """
 
 
-def pill(word: str) -> str:
-    return f'<span class="pill {PILL.get(word, "grey")}">{escape(word)}</span>'
+def _sev(s: str) -> str:
+    return f'<span class="sev {SEV_CLASS.get(s, "low")}">{escape(s)}</span>'
 
 
-def _status_colour(statuses: list[str]) -> str:
-    if "critical" in statuses:
-        return "#ff6b6b"
-    if "warning" in statuses:
-        return "#ffbe55"
-    return "#4cd69a"
+def _findings_table(findings: list[dict], with_where: bool = True) -> str:
+    if not findings:
+        return '<p class="okc">No findings.</p>'
+    head = "<tr><th>Severity</th><th>Law</th><th>Resource</th><th>Finding</th>" + ("<th>Where</th>" if with_where else "") + "</tr>"
+    rows = []
+    for f in findings:
+        where = f"<td><code>{escape(f['file'])}:{f['line']}</code></td>" if with_where and f.get("file") else ("<td></td>" if with_where else "")
+        rows.append(f"<tr><td>{_sev(f['severity'])}</td><td><code>{escape(f['law'])}</code><br><span class='dim'>{escape(f['control'])}</span></td>"
+                    f"<td><code>{escape(f['resource'])}</code></td><td>{escape(f['message'])}</td>{where}</tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
 
 
-def realm_map(ravens: dict, heimdall: dict) -> str:
-    checks = ravens.get("checks", [])
-
-    def dot(*targets: str) -> str:
-        return _status_colour([x["status"] for x in checks if x["target"] in targets])
-
-    def box(x, y, w, h, title, sub, colour):
-        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="#0f1630" stroke="#2b3960"/>'
-                f'<circle cx="{x + w - 14}" cy="{y + 14}" r="5" fill="{colour}"/>'
-                f'<text x="{x + 12}" y="{y + 22}" fill="#e7ecf7" font-size="13" font-weight="600">{escape(title)}</text>'
-                f'<text x="{x + 12}" y="{y + 40}" fill="#93a0bd" font-size="11.5">{escape(sub)}</text>')
-
-    crit_sec = heimdall.get("counts", {}).get("critical", 0)
-    parts = [
-        '<svg viewBox="0 0 1120 330" width="100%" role="img" aria-label="Map of the realms">',
-        '<defs><linearGradient id="bif" x1="0" x2="1"><stop offset="0" stop-color="#ff5f6d"/>'
-        '<stop offset=".35" stop-color="#f9f871"/><stop offset=".65" stop-color="#4cd69a"/>'
-        '<stop offset="1" stop-color="#a66cff"/></linearGradient>'
-        '<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
-        '<path d="M0,0L10,5L0,10z" fill="#93a0bd"/></marker></defs>',
-        # realm frames
-        '<rect x="10" y="30" width="250" height="285" rx="14" fill="none" stroke="#2b3960" stroke-dasharray="4 4"/>',
-        '<text x="24" y="22" fill="#cdb6ff" font-size="13" font-weight="700">MIDGARD · hospital (on-prem)</text>',
-        '<rect x="560" y="30" width="550" height="285" rx="14" fill="none" stroke="#2b3960" stroke-dasharray="4 4"/>',
-        '<text x="574" y="22" fill="#cdb6ff" font-size="13" font-weight="700">ASGARD · Microsoft Azure (canadacentral)</text>',
-        box(30, 55, 210, 52, "RIS", "books exams · HL7 ORM^O01", "#4cd69a"),
-        box(30, 125, 210, 52, "CT · MR · CR scanners", "DICOM C-STORE", "#4cd69a"),
-        box(30, 195, 210, 52, "Radiologists", "read studies in the viewer", "#4cd69a"),
-        # the bridge
-        '<path d="M262 165 C 340 95, 480 95, 558 165" fill="none" stroke="url(#bif)" stroke-width="7" stroke-linecap="round"/>',
-        '<text x="410" y="58" fill="#e7ecf7" font-size="14" font-weight="700" text-anchor="middle">BIFRÖST</text>',
-        '<text x="410" y="76" fill="#93a0bd" font-size="11.5" text-anchor="middle">site-to-site VPN · IPsec/IKEv2</text>',
-        box(300, 160, 220, 52, "Gateway  ASGARD:11112 · :2575", "DICOM SCP + HL7 MLLP listener", dot("bifrost-gateway", "cn-bifrost-midgard")),
-        '<text x="410" y="240" fill="#93a0bd" font-size="11.5" text-anchor="middle">Heimdall watches here:</text>',
-        f'<text x="410" y="258" fill="{"#ff6b6b" if crit_sec else "#4cd69a"}" font-size="12.5" font-weight="700" text-anchor="middle">'
-        f'score {heimdall.get("score", "?")}/100 · {crit_sec} critical</text>',
-        box(580, 55, 160, 52, "Load balancer", "probe TCP 11112", dot("lb-pacs-internal")),
-        box(760, 55, 160, 52, "vm-pacs-01", "PACS app · zone 1", dot("vm-pacs-01")),
-        box(935, 55, 160, 52, "vm-pacs-02", "PACS app · zone 2", dot("vm-pacs-02")),
-        box(760, 125, 160, 52, "vm-sql-01", "AlwaysOn primary", dot("vm-sql-01")),
-        box(935, 125, 160, 52, "vm-sql-02", "AlwaysOn secondary", dot("vm-sql-02")),
-        box(580, 125, 160, 52, "vm-ingest-01", "DICOM router · Linux", dot("vm-ingest-01")),
-        box(580, 195, 160, 52, "Blob storage", "images · ZRS · versioned", dot("blob-store", "pacs-index")),
-        box(760, 195, 160, 52, "Key Vault", "secrets · certs", "#4cd69a"),
-        box(935, 195, 160, 52, "Log Analytics", "Huginn & Muninn", "#4cd69a"),
-        box(760, 255, 335, 48, "Mímir's well · Recovery Services vault", "daily backups · restore tested by Ragnarök",
-            dot("mimir")),
-        '<line x1="740" y1="81" x2="758" y2="81" stroke="#93a0bd" marker-end="url(#ar)"/>',
-        '<line x1="840" y1="107" x2="840" y2="123" stroke="#93a0bd" marker-end="url(#ar)"/>',
-        '<line x1="242" y1="81" x2="298" y2="180" stroke="#93a0bd" marker-end="url(#ar)"/>',
-        '<line x1="242" y1="151" x2="298" y2="186" stroke="#93a0bd" marker-end="url(#ar)"/>',
-        '<line x1="522" y1="186" x2="578" y2="151" stroke="#93a0bd" marker-end="url(#ar)"/>',
-        '</svg>',
-    ]
-    return "".join(parts)
-
-
-def _dur(seconds) -> str:
-    if not isinstance(seconds, (int, float)):
-        return "?"
-    return f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f}s"
-
-
-def build(r: Realms) -> Path:
-    hd = read_report(r, "heimdall") or {"findings": [], "counts": {}, "score": "?"}
-    rv = read_report(r, "ravens") or {"checks": [], "counts": {}}
-    idn = read_report(r, "idunn") or {"servers": [], "plan": []}
-    rg = read_report(r, "ragnarok") or {}
-    wl = read_report(r, "worklist") or {"rows": []}
-    incidents = sorted(r.incidents.glob("INC-*.md"))
-
-    k = hd.get("counts", {})
+def render(summary, gate, pr_gate, before, after, attack, watch, inc, response, rec) -> str:
+    d = summary["detect"]
+    by_tech = {a["technique"]: a for a in inc["alerts"]}
     kpis = [
-        (f'{hd.get("score")}/100', "Heimdall security score"),
-        (f'{k.get("critical", 0)} / {k.get("high", 0)}', "critical / high findings"),
-        (f'{rv["counts"].get("critical", 0)} / {rv["counts"].get("warning", 0)}', "health critical / warning"),
-        (f'{idn.get("compliant", 0)}/{len(idn["servers"])}', "servers patch-compliant"),
-        (_dur(rg.get("rtoSeconds")), f'Ragnarök RTO · RPO {_dur(rg.get("rpoSeconds"))}'),
-        (f'{wl.get("matched", 0)}/{len(wl["rows"])}', "orders matched to studies"),
+        ("bad", "BLOCKED", f"Loki's PR · {summary['gate']['loki_pr']['blocking']} blocking findings"),
+        ("good", f"{summary['posture_before']['score']} → {summary['posture_after']['score']}", "live posture score"),
+        ("bad", f"{d['alerts']} alerts", f"→ 1 incident · {len(d['techniques'])} ATT&CK techniques"),
+        ("good", _dur(response["time_to_contain_seconds"]), "to contain · attacker keys denied"),
+        ("good", f"{rec['verified']}/{rec['objects']}", f"restored &amp; SHA-256 verified · RPO {rec['rpo_objects_lost']}"),
+        ("good", "0 drift", "terraform plan exit code 0"),
     ]
+    kpi_html = "".join(f'<div class="kpi {c}"><b>{v}</b><span>{t}</span></div>' for c, v, t in kpis)
+    acts_html = "".join(
+        f'<div class="act{" loki" if god == "Loki" else ""}"><i>Act {n}</i><b>{god}</b><em>{csf}</em><br>{escape(what)}</div>'
+        for n, god, _verb, csf, what in ACTS)
 
-    inc_html = "".join(
-        f"<details><summary>{escape(p.read_text(encoding='utf-8').splitlines()[0][2:])}</summary>"
-        f"<pre>{escape(p.read_text(encoding='utf-8'))}</pre></details>"
-        for p in incidents
-    ) or '<p class="tiny">Silence. Nothing critical.</p>'
+    timeline = []
+    for s in attack["steps"]:
+        a = by_tech.get(s["technique"])
+        det = f"{_sev(a['severity'])} <code>{a['detection']}</code> {escape(a['title'])}" if a else '<span class="badc">missed</span>'
+        timeline.append(f"<tr><td><code>{_t(s['at'])}</code></td><td><code>{s['technique']}</code><br><span class='dim'>{s['tactic']}</span></td>"
+                        f"<td>{escape(s['what'])}</td><td>{det}</td></tr>")
 
-    heim_rows = "".join(
-        f"<tr><td>{pill(f['severity'])}</td><td><code>{escape(f['rule'])}</code></td>"
-        f"<td><b>{escape(f['title'])}</b><div class='tiny'>{escape(f['detail'])}</div>"
-        f"<details><summary>fix</summary><pre>{escape(f['fix'])}</pre></details></td>"
-        f"<td>{escape(f['resource'])}</td><td class='tiny'>{escape(f['control'])}</td></tr>"
-        for f in hd["findings"]
-    )
-    def raven_row(x):
-        return (f"<tr><td>{pill(x['status'])}</td><td>{escape(x['raven'])}</td><td>{escape(x['target'])}</td>"
-                f"<td>{escape(x['check'])}</td><td class='tiny'>{escape(x['detail'])}</td></tr>")
+    tactics: dict[str, list] = {}
+    for a in inc["alerts"]:
+        tactics.setdefault(a["tactic"], [])
+        if a["technique"] not in [x["technique"] for x in tactics[a["tactic"]]]:
+            tactics[a["tactic"]].append(a)
+    order = [t for t in muninn.TACTIC_ORDER if t in tactics]
+    matrix = "".join(
+        f'<div class="tac"><h4>{t}</h4>' + "".join(
+            f'<div class="tech"><b>{a["technique"]}</b><span>{escape(a["title"])}</span></div>' for a in tactics[t]) + "</div>"
+        for t in order)
 
-    ordered = sorted(rv["checks"], key=lambda x: ("critical", "warning", "ok").index(x["status"]))
-    shown = [x for x in ordered if x["status"] != "ok" or x["raven"] == "Huginn"]
-    quiet_ok = [x for x in ordered if x not in shown]
-    raven_rows = "".join(map(raven_row, shown))
-    raven_more = (f"<details><summary>{len(quiet_ok)} more checks from Muninn, all ok</summary>"
-                  f"<table>{''.join(map(raven_row, quiet_ok))}</table></details>") if quiet_ok else ""
-    idunn_rows = "".join(
-        f"<tr><td>{pill(x['status'])}</td><td>{escape(x['vm'])}</td><td>{escape(x['os'])}</td>"
-        f"<td>{x['patchAgeDays']} days</td><td class='tiny'>"
-        + (", ".join(f"{escape(a['app'])} {escape(a['installed'])} → {escape(a['required'])}" for a in x["appsBehind"]) or "current")
-        + "</td></tr>"
-        for x in idn["servers"]
-    )
-    plan = "".join(f"<li>{escape(s)}</li>" for s in idn["plan"])
-    wl_rows = "".join(
-        f"<tr><td><code>{escape(x['accession'])}</code></td><td>{escape(x['modality'])}</td><td>{escape(x['description'])}</td>"
-        f"<td>{x['instances']}</td><td><code>{escape(x['patient'])}</code></td><td>{pill(x['status'])}</td></tr>"
-        for x in wl["rows"]
-    )
-    lost = rg.get("lostAccessions", [])
-    wl_rows += "".join(
-        f"<tr><td><code>{escape(acc)}</code></td><td colspan='4' class='tiny'>arrived after the last backup, "
-        f"lost in the Ragnarök drill: ask the hospital to resend from the scanner</td>"
-        f"<td>{pill('lost · resend')}</td></tr>" for acc in lost
-    )
-    timeline = (
-        f'<div class="timeline">'
-        f'<div class="step"><b>1 · Backup</b><span>{escape(str(rg.get("restorePoint", "?")))}</span></div>'
-        f'<div class="step"><b>2 · New study arrives</b><span>{escape(", ".join(lost) or "none")} after the backup</span></div>'
-        f'<div class="step bad"><b>3 · Disaster</b><span>{rg.get("instancesBefore", "?")} images, '
-        f'{rg.get("studiesBefore", "?")} studies destroyed</span></div>'
-        f'<div class="step"><b>4 · Restored + verified</b><span>{rg.get("instancesAfter", "?")} images back in '
-        f'{_dur(rg.get("rtoSeconds"))} · checksums OK</span></div></div>'
-    )
-    gods = "".join(f'<div class="god"><b>{escape(n)}</b> · {escape(role)}<i>{escape(duty)}</i></div>' for n, role, duty in GODS)
+    thor_rows = "".join(
+        f"<tr><td><b>{a['phase']}</b></td><td>{escape(a['action'])}</td><td><code>{escape(a['target'])}</code></td>"
+        f"<td class='dim'>{escape(a['result'])}</td><td><code>{a['elapsed_ms']} ms</code></td></tr>" for a in response["actions"])
+    replay_rows = "".join(
+        f"<tr><td><code>{r['user']}</code></td><td><code>{r['access_key']}</code></td><td>{r['call']}</td>"
+        f"<td class='{'okc' if r['result'] != 'ok' else 'badc'}'>{r['result']}</td></tr>" for r in response["replay"])
 
-    page = f"""<!DOCTYPE html>
+    drift_rows = "".join(f"<tr><td>{_sev(x['severity'])}</td><td><code>{escape(x['resource'])}</code></td><td>{escape(x['change'])}</td></tr>"
+                         for x in before["drift"]) or "<tr><td colspan=3 class='okc'>No drift.</td></tr>"
+
+    return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hliðskjálf · Bifröst cloud PACS</title><style>{CSS}</style></head>
-<body><div class="rainbow"></div><div class="wrap">
-<h1>Hliðskjálf</h1>
-<p class="sub">Odin's high seat: one page that shows every realm of a small cloud PACS on Azure.</p>
-<p class="tiny">Generated {iso()} · subscription {escape(str(hd.get('subscription')))} · synthetic patients and a
-simulated Azure estate. The DICOM/HL7 gateway, backups and restore ran for real.</p>
+<title>Hliðskjálf · Bifröst saga</title><style>{CSS}</style></head><body><main>
+<h1><span class="rune">ᛒ</span> Hliðskjálf <span class="dim" style="font-weight:400">· the Bifröst saga</span></h1>
+<p class="sub">One run of <code>bifrost saga</code>: Terraform gate → deploy → posture → attack → detect → respond → recover → verify.
+Local AWS emulator, IAM enforced, every API call audited. Run {escape(summary['started'][:19].replace('T', ' '))} UTC ·
+{summary['duration_seconds']} s · {summary['trail_events']} audited API calls.</p>
+<div class="kpis">{kpi_html}</div>
+<div class="acts">{acts_html}</div>
 
-<div class="kpis">{''.join(f'<div class="kpi"><b>{escape(v)}</b><span>{escape(t)}</span></div>' for v, t in kpis)}</div>
+<h2>Act 1 · Heimdall blocks Loki's pull request <small>policy as code on the Terraform plan · SARIF → GitHub code scanning</small></h2>
+<p class="dim"><code>terraform/asgard</code>: <span class="okc">PASSED</span> ({gate['score']}/100, 0 findings).
+<code>+ terraform/loki-pr</code>: <span class="badc">BLOCKED</span> ({pr_gate['score']}/100), "quick partner share + CI access (urgent, pls approve)":</p>
+{_findings_table(pr_gate['findings'])}
 
-<div class="card">{realm_map(rv, hd)}</div>
+<h2>Act 4 · Huginn's first flight <small>live posture + drift, before the attack · score {before['score']}/100</small></h2>
+<div class="two"><div>{_findings_table(before['findings'], False)}</div>
+<div><table><tr><th>Severity</th><th>Resource</th><th>Drift from Terraform</th></tr>{drift_rows}</table></div></div>
+<p class="note">The warning was there: Höðr's hand-made user could rewrite its own permissions. The fix ticket was still in the backlog.</p>
 
-<div class="card"><header><h2>Gjallarhorn · incidents</h2><span class="who">Each note: Urðr (what happened), Verðandi (what is happening), Skuld (what comes next)</span></header>
-{inc_html}</div>
+<h2>Acts 5–6 · Loki attacks, Muninn remembers <small>{d['events']} CloudTrail records → {d['alerts']} alerts → 1 incident ({escape(inc['id'])})</small></h2>
+<table><tr><th>Time (UTC)</th><th>ATT&amp;CK</th><th>Loki did</th><th>Muninn detected</th></tr>{''.join(timeline)}</table>
+<h2>MITRE ATT&amp;CK coverage <small>techniques seen in {escape(inc['id'])}, by tactic</small></h2>
+<div class="matrix">{matrix}</div>
 
-<div class="card"><header><h2>Heimdall · security and compliance</h2><span class="who">{hd.get('checks', 0)} checks · mapped to Microsoft cloud security benchmark</span></header>
-<table><tr><th>Severity</th><th>Rule</th><th>Finding</th><th>Resource</th><th>Control</th></tr>{heim_rows}</table></div>
+<h2>Act 7 · Thor's playbook <small>NIST 800-61: preserve → contain → repair → verify → eradicate</small></h2>
+<table><tr><th>Phase</th><th>Action</th><th>Target</th><th>Result</th><th>t+</th></tr>{thor_rows}</table>
+<h2>Proof of containment <small>Loki retries every key he has</small></h2>
+<table><tr><th>Identity</th><th>Access key</th><th>Call</th><th>Result</th></tr>{replay_rows}</table>
 
-<div class="grid2">
-<div class="card"><header><h2>Huginn &amp; Muninn · health</h2><span class="who">live + Azure Monitor</span></header>
-<table><tr><th></th><th>Raven</th><th>Target</th><th>Check</th><th>Detail</th></tr>{raven_rows}</table>{raven_more}</div>
-<div class="card"><header><h2>Iðunn · patch compliance</h2><span class="who">OS ≤ {idn.get('maxPatchAgeDays', '?')} days, apps ≥ baseline</span></header>
-<table><tr><th></th><th>Server</th><th>OS</th><th>Patched</th><th>Behind</th></tr>{idunn_rows}</table>
-<h2 style="margin-top:16px">Rolling patch plan</h2><ol class="tiny">{plan}</ol></div>
-</div>
+<h2>Act 8 · Mimir restores the vault <small>S3 versioning · SHA-256 ledger</small></h2>
+<div class="kpis"><div class="kpi good"><b>{len(rec['restored'])}</b><span>objects restored from older versions</span></div>
+<div class="kpi good"><b>{rec['verified']}/{rec['objects']}</b><span>SHA-256 match the ledger</span></div>
+<div class="kpi good"><b>{rec['rpo_objects_lost']}</b><span>objects lost (RPO)</span></div>
+<div class="kpi good"><b>{rec['rto_ms']} ms</b><span>recovery time (RTO)</span></div>
+<div class="kpi"><b>{len(rec['removed'])}</b><span>ransom note removed (kept as a version for evidence)</span></div></div>
 
-<div class="card"><header><h2>Mímir &amp; Ragnarök · backup and disaster drill</h2>
-<span class="who">RTO {_dur(rg.get('rtoSeconds'))} · RPO {_dur(rg.get('rpoSeconds'))}</span></header>
-{timeline}<p class="lesson">{escape(rg.get('lesson', 'Run bifrost ragnarok to drill a restore.'))}</p></div>
+<h2>Act 9 · Huginn's second flight <small>terraform plan -detailed-exitcode = {summary['posture_after']['terraform_exit_code']}</small></h2>
+<p>Live posture <span class="okc">{after['score']}/100</span>, {len(after['findings'])} findings, {len(after['drift'])} drift. Asgard matches its code again.</p>
 
-<div class="card"><header><h2>Asgard worklist · HL7 orders ↔ DICOM studies</h2><span class="who">patients shown as pseudonyms</span></header>
-<table><tr><th>Accession</th><th>Mod</th><th>Exam</th><th>Images</th><th>Patient</th><th>Status</th></tr>{wl_rows}</table></div>
-
-<div class="card"><header><h2>Who's who</h2><span class="who">the myth, and the job-description line it stands for</span></header>
-<div class="gods">{gods}</div></div>
-</div></body></html>"""
-    out = r.reports / "hlidskjalf.html"
-    out.write_text(page, encoding="utf-8")
-    return out
+<footer>Bifröst · Terraform · AWS (moto emulator) · Python · GitHub Actions · reports in <code>runtime/reports/</code>
+(postmortem.md, SARIF, JSON) · <a style="color:var(--accent)" href="https://github.com/danielguillaumont/bifrost">source</a></footer>
+</main></body></html>
+"""
