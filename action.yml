@@ -1,0 +1,137 @@
+name: Bifröst Heimdall
+description: >-
+  Terraform security gate for AWS. Plans your Terraform in a local AWS emulator (no cloud credentials),
+  checks it against policy-as-code laws, walks the planned IAM graph for attack paths, and comments on
+  the pull request with only what the change adds compared with its base branch.
+author: danielguillaumont
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Terraform folder(s) to plan together, space-separated, relative to the repository root.
+    required: true
+  fail-on:
+    description: Lowest severity that blocks (critical, high, medium, low). On a pull request only NEW findings block.
+    default: high
+  comment:
+    description: Post (and keep updating) one sticky comment on the pull request.
+    default: "true"
+  sarif:
+    description: Where to write SARIF for GitHub code scanning (empty to skip).
+    default: heimdall.sarif
+  install-terraform:
+    description: Install Terraform (set to "false" if the job already has it on PATH).
+    default: "true"
+  terraform-version:
+    description: Terraform version to install.
+    default: 1.17.3
+  github-token:
+    description: Token used to post the comment (needs pull-requests write).
+    default: ${{ github.token }}
+
+outputs:
+  passed:
+    description: "true if nothing at or above fail-on was added."
+    value: ${{ steps.head.outputs.passed }}
+  new-findings:
+    description: Number of findings the change adds (all findings outside a pull request).
+    value: ${{ steps.head.outputs.new_findings }}
+  new-attack-paths:
+    description: Number of IAM attack paths the change opens.
+    value: ${{ steps.head.outputs.new_paths }}
+  sarif:
+    description: Path of the SARIF file.
+    value: ${{ inputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12"
+
+    - if: inputs.install-terraform == 'true'
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ inputs.terraform-version }}
+        terraform_wrapper: false
+
+    - name: Install Bifröst
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: python -m pip install --quiet "$ACTION_PATH"
+
+    - name: Gate the base branch
+      id: base
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        TF_PATHS: ${{ inputs.path }}
+      run: |
+        base_dir="$RUNNER_TEMP/heimdall-base"
+        git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        git worktree add --detach "$base_dir" "$BASE_SHA"
+        folders=()
+        for p in $TF_PATHS; do [ -d "$base_dir/$p" ] && folders+=("$base_dir/$p"); done
+        if [ ${#folders[@]} -gt 0 ]; then
+          bifrost --home "$RUNNER_TEMP/heimdall-home-base" gate "${folders[@]}" --json "$RUNNER_TEMP/heimdall-base.json" > /dev/null || true
+        fi
+        git worktree remove --force "$base_dir"
+        [ -f "$RUNNER_TEMP/heimdall-base.json" ] && echo "report=$RUNNER_TEMP/heimdall-base.json" >> "$GITHUB_OUTPUT" || true
+
+    - name: Gate this change
+      id: head
+      shell: bash
+      env:
+        TF_PATHS: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        SARIF: ${{ inputs.sarif }}
+        BASE_REPORT: ${{ steps.base.outputs.report }}
+      run: |
+        args=(--json "$RUNNER_TEMP/heimdall-head.json" --comment "$RUNNER_TEMP/heimdall-comment.md" --fail-on "$FAIL_ON")
+        [ -n "$SARIF" ] && args+=(--sarif "$SARIF")
+        [ -n "$BASE_REPORT" ] && args+=(--base "$BASE_REPORT")
+        set +e
+        # shellcheck disable=SC2086 # TF_PATHS is a space-separated list of folders
+        bifrost --home "$RUNNER_TEMP/heimdall-home" gate $TF_PATHS "${args[@]}"
+        code=$?
+        set -e
+        python - "$RUNNER_TEMP/heimdall-head.json" "$code" >> "$GITHUB_OUTPUT" <<'PY'
+        import json, sys
+        r = json.load(open(sys.argv[1], encoding="utf-8"))
+        d = r.get("diff") or {}
+        print(f"passed={'true' if sys.argv[2] == '0' else 'false'}")
+        print(f"new_findings={d.get('new_findings', len(r['findings']))}")
+        print(f"new_paths={d.get('new_paths', len(r['attack_paths']['findings']))}")
+        PY
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Comment on the pull request
+      # same-repository PRs only: a fork's token is read-only, and Dependabot's has no comment rights
+      if: >-
+        inputs.comment == 'true' && github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        body="$RUNNER_TEMP/heimdall-comment.md"
+        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+             --jq '.[] | select(.body | startswith("<!-- bifrost-heimdall -->")) | .id' | tail -n 1)
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null
+        else
+          gh api "repos/$REPO/issues/$PR/comments" -F "body=@$body" > /dev/null
+        fi
+
+    - name: Verdict
+      shell: bash
+      env:
+        CODE: ${{ steps.head.outputs.exit_code }}
+      run: exit "$CODE"

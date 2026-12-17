@@ -72,3 +72,27 @@ resource "aws_flow_log" "asgard" {
 
   tags = { Name = "asgard-flow-logs" }
 }
+
+# The app reaches S3 privately through a gateway endpoint: its requests carry
+# aws:SourceVpc, which is what lets guardrail 06 (terraform/gleipnir) refuse an
+# instance role's credentials anywhere outside this VPC. The endpoint policy is a
+# data perimeter of its own: from inside Asgard, only buckets in this account.
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = aws_vpc.asgard.id
+  service_name      = "com.amazonaws.${var.region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = [aws_vpc.asgard.main_route_table_id]
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "OnlyThisAccountsBuckets"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource  = "*"
+      Condition = { StringEquals = { "aws:ResourceAccount" = local.account_id } }
+    }]
+  })
+
+  tags = { Name = "asgard-s3-endpoint" }
+}

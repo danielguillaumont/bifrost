@@ -10,7 +10,8 @@
     bifrost guardrails trail/*.json    Gleipnir: replay CloudTrail through the SCPs (impact + attack stopped)
     bifrost report                     re-render the dashboard from the last saga's JSON
     bifrost verify-evidence            re-hash the last run's evidence pack
-    bifrost laws                       list Tyr's laws, Muninn's detections and the guardrails
+    bifrost laws                       list Tyr's laws, Muninn's detections, the guardrails and the scenarios
+    bifrost ragnarok                   detonate the attack scenarios and score every control layer
 """
 
 from __future__ import annotations
@@ -42,6 +43,14 @@ def cmd_saga(args) -> int:
 
 
 def _emit(report: dict, args, title: str) -> int:
+    delta = None
+    if getattr(args, "base", None):
+        delta = heimdall.diff(realm.read_json(Path(args.base)), report)
+        report["diff"] = {k: len(v) for k, v in delta.items()}
+    if getattr(args, "json", None):
+        realm.write_json(Path(args.json), report)
+    if getattr(args, "comment", None):
+        Path(args.comment).write_text(heimdall.to_comment(report, delta, args.fail_on), encoding="utf-8")
     if args.sarif:
         realm.write_json(Path(args.sarif), heimdall.to_sarif(report))
     md = heimdall.to_markdown(report, title, args.fail_on)
@@ -51,6 +60,12 @@ def _emit(report: dict, args, title: str) -> int:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(md)
     ok = heimdall.passed(report, args.fail_on)
+    if delta is not None:
+        # on a pull request, block on what the change ADDS; pre-existing debt is reported, not blocking
+        ok = not any(tyr.SEVERITY_ORDER.index(f["severity"]) <= tyr.SEVERITY_ORDER.index(args.fail_on)
+                     for f in delta["new_findings"])
+        say(f"compared with the base: {len(delta['new_findings'])} new finding(s), {len(delta['fixed_findings'])} fixed, "
+            f"{len(delta['new_paths'])} new attack path(s)")
     say(f"{title}: {paint('PASSED', '1;32') if ok else paint('BLOCKED', '1;31')} · score {report['score']}/100 · "
         f"{len(report['findings'])} findings")
     for f in report["findings"]:
@@ -81,6 +96,7 @@ def cmd_gate(args) -> int:
         for folder in folders:
             for tf in list(folder.glob("*.tf")) + list(folder.glob(".terraform.lock.hcl")):
                 shutil.copy(tf, work / tf.name)
+        terraform.emulator_overrides(work, y.endpoint)
         ws = terraform.Workspace(work, home, "gate", y.endpoint, y.odin)
         ws.init()
         sources = [(f, f.relative_to(Path.cwd()).as_posix() if f.is_relative_to(Path.cwd()) else f.name) for f in folders]
@@ -135,7 +151,7 @@ def cmd_paths(args) -> int:
     else:
         sys.exit("give --plan plan.json or --live")
     scps = gleipnir.load() if args.with_guardrails else None
-    report = frigg.Graph(resources, scps=scps).analyze()
+    report = frigg.Graph(resources, scps=scps, rcps=gleipnir.load_rcps() if args.with_guardrails else None).analyze()
     say(f"Frigg: {report['principals']} identities · {report['edges']} edges · {len(report['paths'])} paths · "
         f"{len(report['findings'])} dangerous")
     for p in report["paths"]:
@@ -188,6 +204,36 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_ragnarok(args) -> int:
+    from . import ragnarok
+
+    if not terraform.available():
+        sys.exit("terraform is not on PATH")
+    home = realm.Home.at(args.home)
+    say(paint("ᚱ Ragnarök: detonating every attack scenario against a fresh Asgard…", "1"))
+    report = ragnarok.simulate(home)
+    files = ragnarok.write(report, Path(args.out) if args.out else home.reports)
+    cur, base = report["current"]["summary"], report["baseline"]["summary"]
+    n = cur["scenarios"]
+    for b, c in zip(report["baseline"]["scenarios"], report["current"]["scenarios"], strict=True):
+        say(f"  {c['id']} {c['name']:<56} predict {c['predict']['verdict']:<8} "
+            f"prevent {'step ' + str(c['prevented_at']) if c['prevented'] else paint('no', '31'):<8} "
+            f"detect {'step ' + str(c['detected_at']) if c['detected'] else paint('no', '31')}"
+            + paint(f"   (v3.0: prevent {'yes' if b['prevented'] else 'no'}, detect {'yes' if b['detected'] else 'no'})", "2"))
+    for label, k in (("predicted", "predicted"), ("prevented", "prevented"), ("detected", "detected"),
+                     ("detected before objective", "detected_before_objective")):
+        say(f"  {label:<27} {paint(f'{cur[k]}/{n}', '1;32')}   (v3.0 controls: {base[k]}/{n})")
+    say(f"  false positives {cur['false_positives']} · benign calls broken {cur['benign_broken']}/{cur['benign_events']}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(ragnarok.to_markdown(report))
+    fails = ragnarok.gate(report, args.min_prevented, args.min_detected, args.max_false_positives, args.max_benign_broken)
+    for f in fails:
+        say(paint(f"  GATE: {f}", "1;31"))
+    say(f"  scorecard: {files[2]}")
+    return 1 if fails else 0
+
+
 def cmd_laws(_args) -> int:
     say(paint("Tyr's laws (checked on Terraform plans by Heimdall and on the live account by Huginn)", "1"))
     for lw in tyr.catalog():
@@ -201,7 +247,15 @@ def cmd_laws(_args) -> int:
         say(f"  {sev(d.severity)} {d.id:<7} {d.technique:<10} {d.tactic:<21} {d.title}{rt}")
     say(paint("\nGleipnir's guardrails (SCPs in terraform/gleipnir/scp)", "1"))
     for name, doc in gleipnir.load():
-        say(f"  {name:<34} {len(doc['Statement'])} statement(s) · {gleipnir.size(doc)}/{gleipnir.SCP_SIZE_LIMIT} chars")
+        say(f"  {name:<37} {len(doc['Statement'])} statement(s) · {gleipnir.size(doc)}/{gleipnir.SCP_SIZE_LIMIT} chars")
+    say(paint("\nResource control policies (terraform/gleipnir/rcp): bind the resource, even for outside accounts", "1"))
+    for name, doc in gleipnir.load_rcps():
+        say(f"  {name:<37} {len(doc['Statement'])} statement(s) · {gleipnir.size(doc)}/{gleipnir.SCP_SIZE_LIMIT} chars")
+    from . import ragnarok
+
+    say(paint("\nRagnarök's attack scenarios (bifrost ragnarok)", "1"))
+    for sc in ragnarok.SCENARIOS:
+        say(f"  {sc.id}  {sc.name:<55} {' → '.join(st.technique for st in sc.steps)}")
     return 0
 
 
@@ -220,6 +274,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--sarif", help="write SARIF (GitHub code scanning) here")
     g.add_argument("--markdown", help="write a Markdown summary here")
     g.add_argument("--fail-on", default="high", choices=["critical", "high", "medium", "low"])
+    g.add_argument("--json", help="write the full report as JSON (use as --base for the next run)")
+    g.add_argument("--base", help="report JSON of the base branch: show and block on only what this change adds")
+    g.add_argument("--comment", help="write a pull-request comment (markdown) here")
     g.set_defaults(fn=cmd_gate)
 
     m = sub.add_parser("muninn", help="Muninn: detect threats in CloudTrail files")
@@ -253,6 +310,14 @@ def main(argv: list[str] | None = None) -> int:
     gr.add_argument("--attacker-ip", action="append", help="source IP to count as attack traffic")
     gr.add_argument("--out", help="write the result as JSON here")
     gr.set_defaults(fn=cmd_guardrails)
+
+    rg = sub.add_parser("ragnarok", help="Ragnarök: detonate attack scenarios and score every control layer")
+    rg.add_argument("--out", help="where to write ragnarok.json/.md/.html (default: runtime/reports)")
+    rg.add_argument("--min-prevented", type=int, default=0, help="fail if fewer scenarios are prevented")
+    rg.add_argument("--min-detected", type=int, default=0, help="fail if fewer scenarios are detected")
+    rg.add_argument("--max-false-positives", type=int, default=0, help="fail on more false-positive alerts")
+    rg.add_argument("--max-benign-broken", type=int, default=0, help="fail if the guardrails break more benign calls")
+    rg.set_defaults(fn=cmd_ragnarok)
 
     sub.add_parser("verify-evidence", help="re-hash the evidence pack of the last saga run").set_defaults(fn=cmd_verify_evidence)
     sub.add_parser("report", help="re-render the dashboard and postmortem from the last saga").set_defaults(fn=cmd_report)

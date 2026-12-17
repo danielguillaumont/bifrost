@@ -14,7 +14,11 @@ A second gap: moto crashes on trust policies whose Principal is an AWS service
 (ec2.amazonaws.com). Those now match only the emulator's stand-in for that
 service, so the app gets EC2 instance-role credentials the way it would on AWS.
 
-A third: the AWS provider v6 sends a new bucket's tags inside CreateBucket.
+A third: in a trust policy, moto treats a statement whose Principal doesn't name
+the caller as an explicit Deny. On AWS that statement simply doesn't apply, so a
+trust policy with two statements (a service and a user) works for both.
+
+A fourth: the AWS provider v6 sends a new bucket's tags inside CreateBucket.
 moto ignores them, so every plan would show the tags as missing. They are now
 applied as if PutBucketTagging had been called.
 """
@@ -82,7 +86,15 @@ def _patch() -> None:
 
     S3Response._bucket_response_put = bucket_response_put
 
-    IAMPolicyStatement._check_principal = lambda self, principal: _service_principal_match(self._statement, principal)
+    is_permitted = IAMPolicyStatement.is_action_permitted
+
+    def statement_permits(self, action, resource="*", principal=None, incoming_condition_values=None):
+        if principal and self._statement.get("Principal") not in (None, "*") \
+                and not _service_principal_match(self._statement, principal):
+            return PermissionResult.NEUTRAL  # not about this caller: the statement doesn't apply
+        return is_permitted(self, action, resource, None, incoming_condition_values)
+
+    IAMPolicyStatement.is_action_permitted = statement_permits
 
     def get_permission(self, action: str, resource: str):
         if self.policy is None:

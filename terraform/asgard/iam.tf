@@ -24,6 +24,12 @@ resource "aws_iam_policy" "workload_boundary" {
         Resource = [local.vault_arn, "${local.vault_arn}/app/*"]
       },
       {
+        Sid      = "ForwardSecurityEvents"
+        Effect   = "Allow"
+        Action   = "events:PutEvents"
+        Resource = "arn:aws:events:${var.region}:${local.account_id}:event-bus/default"
+      },
+      {
         Sid       = "VaultKeyThroughS3Only"
         Effect    = "Allow"
         Action    = ["kms:Decrypt", "kms:GenerateDataKey"]
@@ -170,11 +176,11 @@ resource "aws_iam_role_policy" "deploy" {
         ]
       },
       {
-        Sid       = "PassWorkloadRolesToEc2Only"
+        Sid       = "PassWorkloadRolesToEc2AndEventBridgeOnly"
         Effect    = "Allow"
         Action    = "iam:PassRole"
         Resource  = "arn:aws:iam::${local.account_id}:role/service/*"
-        Condition = { StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" } }
+        Condition = { StringEquals = { "iam:PassedToService" = ["ec2.amazonaws.com", "events.amazonaws.com"] } }
       },
       {
         Sid    = "ManagePipelinePolicies"

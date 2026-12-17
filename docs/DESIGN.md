@@ -94,17 +94,32 @@ SCPs are the strongest preventive control in AWS and the most dangerous to roll 
 
 - **Deny-list on top of `FullAWSAccess`**, not allow-lists. Each SCP has one job, so a break points at one file.
 - **Exemptions by principal ARN path** (`role/asgard/bifrost-deploy`, `role/asgard/thor-responder`, `user/break-glass/*`), never by tag, since tags can be changed by whoever has `iam:Tag*`.
-- **The network perimeter applies only to IAM users' long-term keys** and skips calls AWS services make for you (`aws:ViaAWSService`). Roles are left alone because their credentials already expire.
+- **The network perimeter applies only to IAM users' long-term keys** and skips calls AWS services make for you (`aws:ViaAWSService`). Role credentials get their own perimeter (guardrail 06, below), because "they expire" isn't enough: stolen instance keys work for hours.
+- **Instance credentials stay in their VPC (06).** Every request signed with EC2 role credentials carries `ec2:SourceInstanceARN` and `aws:ec2InstanceSourceVPC`; the SCP denies the request unless it arrives through a VPC endpoint of that same VPC (`aws:SourceVpc`). The app reaches S3 through a gateway endpoint (`network.tf`), so it keeps working, and keys taken through SSRF are useless off the instance. The trade-off: every AWS service the app calls needs a VPC endpoint, which Ragnarök's benign traffic checks.
+- **Resource policies only through the pipeline (07).** Bucket policies, ACLs and public access blocks decide who from *outside* gets in, so only the pipeline and break-glass may change them.
+- **A resource control policy for what SCPs can't reach.** An SCP binds identities in the organization; a rewritten bucket policy hands data to identities that aren't. The RCP (`terraform/gleipnir/rcp/`) binds the resource: the vault and its key only answer to principals whose `aws:PrincipalOrgID` matches the resource's own organization (`${aws:ResourceOrgID}`, so the file has no hard-coded org id). Forseti evaluates RCPs as a resource-side ceiling, and Frigg uses it on its "outside account" node.
 - **Size:** every SCP is checked against the 5,120-character quota in a unit test.
 - **Service-principal calls are skipped:** SCPs don't apply to service-linked actions, and the trail marks them `AWSService`.
 
-## 10. Compliance as code and the evidence pack
+## 10. Ragnarök: measure the controls, don't assert them
+
+Frigg, Gleipnir and Muninn each make a claim. Ragnarök (`ragnarok.py`, `bifrost ragnarok`) tests them the way Stratus Red Team or Atomic Red Team would, as a regression suite: a fresh Asgard, six planted weaknesses, six attack scenarios (leaked key self-escalation, stolen instance credentials, a bucket-policy backdoor, a trust-policy hijack, alert blinding, a helpdesk minting a key for the admin), each detonated from its **own source IP** between benign traffic (the app, the pipeline re-applying a trust policy and a bucket policy, the posture scanner, an engineer on the VPN).
+
+- **Ground truth by construction.** Every CloudTrail record is labelled attack (and which step) or benign, so precision is measurable: an alert that touches no attack record is a false positive, and a benign call any guardrail would deny is a break.
+- **Four scores per scenario:** predict (Frigg had a critical/high path from the foothold to the objective, taken *after* the weaknesses are planted and *before* the attack), prevent (the first SCP-denied step is at or before the objective), detect (which step first raises an alert, and whether it is before the objective), and whether a real-time rule would have paged.
+- **The same trail, two control sets.** The v3.0 baseline (9 detections, 5 SCPs, the v3 Frigg rules) and the current set are scored on one recording, so the difference is the measured value of the new controls, not a claim.
+- **It found real problems, not just gaps.** Besides the missing detections and guardrails, the first run showed the new IAM-event forwarder in `us-east-1` would be broken by the data-residency SCP (fixed with a scoped carve-out), and that Forseti let an identity policy alone assume a role whose trust policy didn't name the caller (fixed: a trust policy is mandatory).
+- **CI gate:** the `ragnarok` job fails if any scenario the v3.0 controls caught stops being caught, if fewer than all six are prevented or detected, on any false positive, or on any broken benign call.
+
+Limits: the scenarios are written by the same person as the detections (the usual bias of an in-house purple team), the emulator can't do cross-account or anonymous reads (so R3's objective is the policy change itself), and a scenario only proves the controls catch *that* variant.
+
+## 11. Compliance as code and the evidence pack
 
 Every CIS AWS Foundations v3.0.0 and NIST 800-53 Rev. 5 control in `compliance.py` lists the evidence that proves it: a law with no findings, a detection that exists, a guardrail proven with 0 broken calls, or a check from the run (no drift, no attack paths, containment verified, restore verified). Controls with no automatable evidence (root MFA) are reported as **manual**, never as passed. CIS numbers were checked against the Security Hub v3.0.0 control list.
 
 Every report of the run is SHA-256 hashed into `manifest.json` with a hash of the whole manifest. `bifrost verify-evidence` recomputes them: an edited report shows up as tampered. That's the chain-of-custody idea from Thor's evidence file, applied to the audit deliverable.
 
-## 11. Why an emulator
+## 12. Why an emulator
 
 The whole attack runs as real API calls, with real IAM decisions, safely and for free, on every CI run. The Terraform is unchanged for real AWS: leave `aws_endpoint` null and credentials come from OIDC.
 
@@ -116,8 +131,10 @@ Emulator gaps are handled openly instead of hidden:
 - **Service principals in trust policies crashed moto's trust check;** the patch matches them against a stand-in principal at path `/aws-service/` that plays EC2's metadata service. Its calls are logged as `AWSService`, like the real thing.
 - **No user permission boundaries:** moto drops them, one more reason the app moved to a role.
 - **Tags inside `CreateBucket`** (sent by AWS provider v6) are ignored by moto; the patch applies them.
+- **Trust statements that don't name the caller** were treated by moto as an explicit Deny, so a trust policy with a service *and* a user only worked for the first. On AWS such a statement simply doesn't apply; the patch makes it neutral.
+- **IAM actions are authorized against `*`** rather than the target user's ARN, so the scenarios' sloppy IAM permissions use `Resource: *` (common in real accounts anyway).
 
-## 12. What I'd add for a real organization
+## 13. What I'd add for a real organization
 
 1. **Multi-account (AWS Organizations):** a separate log-archive account for CloudTrail, the Gleipnir SCPs attached to the workload OU (`terraform/gleipnir`), and resource control policies for the data perimeter.
 2. **IAM Identity Center for humans:** no IAM users for people at all, which removes the root cause.
@@ -126,3 +143,5 @@ Emulator gaps are handled openly instead of hidden:
 5. **Managed detection alongside custom rules:** GuardDuty and Security Hub, with Muninn-style rules for the organization-specific logic (crown-jewel buckets, pipeline allow-lists).
 6. **Responder as a Lambda** (`role/asgard/thor-responder`, already exempted in the IAM guardrail) with its own narrowly scoped role, instead of break-glass credentials.
 7. **Frigg on a schedule against the real account** (`bifrost paths --live`), with a 7-day SLA on critical paths.
+8. **Ragnarök against a real sandbox account** on a schedule, with the scenarios run by a separate red-team role, and new scenarios added for every incident and every new detection.
+9. **Interface VPC endpoints** for every service the workloads call (STS, KMS, SSM), so guardrail 06 can be applied to all instance roles.

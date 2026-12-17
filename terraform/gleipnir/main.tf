@@ -16,6 +16,7 @@
 # ---------------------------------------------------------------------------
 locals {
   scps = { for f in fileset("${path.module}/scp", "*.json") : trimsuffix(f, ".json") => f }
+  rcps = { for f in fileset("${path.module}/rcp", "*.json") : trimsuffix(f, ".json") => f }
 }
 
 resource "aws_organizations_policy" "gleipnir" {
@@ -31,5 +32,28 @@ resource "aws_organizations_policy" "gleipnir" {
 resource "aws_organizations_policy_attachment" "gleipnir" {
   for_each  = local.scps
   policy_id = aws_organizations_policy.gleipnir[each.key].id
+  target_id = var.target_id
+}
+
+# ---------------------------------------------------------------------------
+# Resource control policies: the other half of the data perimeter. An SCP only
+# binds identities in the organization, so it can't stop a bucket policy that
+# someone rewrote to trust an outside account. An RCP binds the RESOURCE: no
+# matter what its own policy says, the vault and its key only answer to
+# identities from this organization (AWS services acting for us excepted).
+# ---------------------------------------------------------------------------
+resource "aws_organizations_policy" "gleipnir_rcp" {
+  for_each    = local.rcps
+  name        = "gleipnir-rcp-${each.key}"
+  description = "Gleipnir resource guardrail ${each.key} (bifrost)"
+  type        = "RESOURCE_CONTROL_POLICY"
+  content     = file("${path.module}/rcp/${each.value}")
+
+  tags = { owner = "security-team", cost-center = "cc-1042", managed-by = "terraform" }
+}
+
+resource "aws_organizations_policy_attachment" "gleipnir_rcp" {
+  for_each  = local.rcps
+  policy_id = aws_organizations_policy.gleipnir_rcp[each.key].id
   target_id = var.target_id
 }

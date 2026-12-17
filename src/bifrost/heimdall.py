@@ -102,7 +102,7 @@ def to_sarif(report: dict) -> dict:
             "tool": {"driver": {
                 "name": "Heimdall",
                 "informationUri": "https://github.com/danielguillaumont/bifrost",
-                "semanticVersion": "3.0.0",
+                "semanticVersion": "4.0.0",
                 "rules": rules,
             }},
             "results": results,
@@ -129,4 +129,60 @@ def to_markdown(report: dict, title: str = "Heimdall · Terraform security gate"
             lines.append(f"| {f['severity']} | {f['law']} ({f['control']}) | `{f['address']}` | {f['message']} | {where} |")
     if report["not_evaluable"]:
         lines += ["", f"_{len(report['not_evaluable'])} check(s) could not be evaluated at plan time (values known only after apply)._"]
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------
+# Pull-request view: what THIS change adds, compared with the base branch
+# --------------------------------------------------------------------------
+COMMENT_MARKER = "<!-- bifrost-heimdall -->"
+
+
+def _key(f: dict) -> tuple:
+    return f["law"], f["address"], f["message"]
+
+
+def diff(base: dict, head: dict) -> dict:
+    """Findings and attack paths the head adds or removes relative to the base."""
+    known, now = {_key(f) for f in base["findings"]}, {_key(f) for f in head["findings"]}
+    return {
+        "new_findings": [f for f in head["findings"] if _key(f) not in known],
+        "fixed_findings": [f for f in base["findings"] if _key(f) not in now],
+        "new_paths": frigg.new_paths(base["attack_paths"], head["attack_paths"]),
+        "closed_paths": frigg.new_paths(head["attack_paths"], base["attack_paths"]),
+    }
+
+
+def _chain(p: dict) -> str:
+    hops = " → ".join(f"`{h['to']}` _({h['via']})_" for h in p["hops"])
+    sink = "**ADMIN**" if p["sink"] == "admin" else f"**{p['sink_title']}**"
+    return f"**{p['entry']}** → `{p['start']}`" + (f" → {hops}" if hops else "") + f" → {sink}"
+
+
+def to_comment(head: dict, delta: dict | None, fail_on: str = "high") -> str:
+    """A sticky PR comment: the verdict, then only what this pull request changes."""
+    ok = passed(head, fail_on)
+    blocking = [f for f in (delta["new_findings"] if delta else head["findings"])
+                if tyr.SEVERITY_ORDER.index(f["severity"]) <= tyr.SEVERITY_ORDER.index(fail_on)]
+    lines = [COMMENT_MARKER, f"### {'✅' if ok else '⛔'} Heimdall: {'no new risk' if ok and not blocking else 'this change opens risk'}", "",
+             f"Posture score **{head['score']}/100** · {head['resources']} resources · blocking at **{fail_on}**+"]
+    if delta is not None:
+        lines[-1] += (f" · **{len(delta['new_findings'])}** new finding(s), {len(delta['fixed_findings'])} fixed · "
+                      f"**{len(delta['new_paths'])}** new attack path(s), {len(delta['closed_paths'])} closed")
+    if delta and delta["new_paths"]:
+        lines += ["", "#### New attack paths", "Frigg walked the IAM graph of the planned account. This change adds:", ""]
+        lines += [f"- {p['severity'].upper()} {_chain(p)}" for p in delta["new_paths"]]
+    shown = delta["new_findings"] if delta else head["findings"]
+    if shown:
+        lines += ["", "#### " + ("New findings" if delta else "Findings"), "",
+                  "| Severity | Rule | Resource | Finding | Where |", "|---|---|---|---|---|"]
+        for f in shown:
+            where = f"`{f['file']}:{f['line']}`" if f.get("file") else ""
+            lines.append(f"| {f['severity']} | {f['law']} | `{f['address']}` | {f['message']} | {where} |")
+    if delta and delta["fixed_findings"]:
+        lines += ["", f"<details><summary>{len(delta['fixed_findings'])} finding(s) fixed by this change</summary>", ""]
+        lines += [f"- ~~{f['law']} `{f['address']}`: {f['message']}~~" for f in delta["fixed_findings"]]
+        lines += ["", "</details>"]
+    lines += ["", "<sub>Bifröst Heimdall: Terraform plan → policy-as-code laws + IAM attack-path analysis, "
+              "run in a local AWS emulator (no cloud credentials).</sub>"]
     return "\n".join(lines) + "\n"

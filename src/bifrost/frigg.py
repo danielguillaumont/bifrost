@@ -15,11 +15,15 @@ become whom, and asks Forseti (the policy engine) every question along the way:
                    passes a role to compute      iam:PassRole + ec2:RunInstances / lambda:CreateFunction
                    creates a new identity        iam:CreateRole/CreateUser + a policy, with or
                                                  without the required permissions boundary
+                   rewrites a bucket policy      s3:PutBucketPolicy on a crown-jewel bucket hands
+                                                 its data to any account the attacker names
   sinks          full admin, read the crown-jewel data, overwrite it (ransomware),
                  delete its KMS key, stop the audit trail
 
 A path that escalates, starts from an untrusted entry, or ends at admin is a
-finding. Each finding names the policy statement that opened every hop, so the
+finding. The deploy pipeline is a trusted entry: its reach to the data it deploys
+is by design (capped by the boundary and the guardrails), so only its paths to
+admin are findings; the rest are listed as its blast radius. Each finding names the policy statement that opened every hop, so the
 fix is obvious; the statement shared by the most findings is the choke point.
 
 In industry: PMapper, Cartography, Wiz / Orca "attack paths", IAM Access Analyzer.
@@ -39,6 +43,7 @@ STRANGER = "arn:aws:iam::999999999999:user/stranger"
 GITHUB = "token.actions.githubusercontent.com"
 ADMIN_PROBES = ["iam:AttachUserPolicy", "iam:CreateRole", "s3:GetObject", "kms:ScheduleKeyDeletion",
                 "cloudtrail:StopLogging", "ec2:RunInstances", "organizations:LeaveOrganization"]
+TAKEOVER = {"T1098", "T1578"}  # hops that take over an existing identity
 BASE_CONTEXT = {"aws:SecureTransport": "true", "aws:RequestedRegion": realm.REGION}
 
 
@@ -109,11 +114,16 @@ def principals(resources: list[Resource]) -> tuple[list[Principal], list[str]]:
 
 class Graph:
     def __init__(self, resources: list[Resource], sinks: list[Sink] | None = None, repo: str = "danielguillaumont/bifrost",
-                 scps: list | None = None):
+                 scps: list | None = None, rcps: list | None = None, rules: str = "v4"):
+        # rules="v3" reproduces the v3.0 analysis (no bucket-policy edge, no alarm sink, and
+        # a hop only escalates if it escapes a boundary), so Ragnarök can score old vs new
+        self.v4 = rules == "v4"
+        self.rcps = rcps or []
         self.scps = None if scps is None else [("FullAWSAccess", ALLOW_ALL), *scps]
         self.principals, self.not_evaluable = principals(resources)
         self.by_id = {p.id: p for p in self.principals}
-        self.sinks = sinks if sinks is not None else default_sinks(resources)
+        self.sinks = sinks if sinks is not None else default_sinks(resources, alarms=self.v4)
+        self._direct: dict[str, set] = {}
         self.repo = repo
         self.boundaries = {p.boundary_name: (p.boundary_arn, p.boundary) for p in self.principals if p.boundary_name and p.boundary}
         self.virtual: dict[str, Principal] = {}
@@ -137,6 +147,15 @@ class Graph:
             self.virtual[vid] = Principal(vid, f"any identity capped by {boundary_name}", "virtual",
                                           [("(attacker's own policy)", ALLOW_ALL)], self.boundaries[boundary_name][1],
                                           boundary_name, self.boundaries[boundary_name][0])
+        return vid
+
+    def _outsider(self, bucket: str) -> str:
+        """The node 'an account the attacker controls, named in a rewritten bucket policy'."""
+        vid = f"virtual:outsider:{bucket}"
+        if vid not in self.virtual:
+            self.virtual[vid] = Principal(vid, f"an outside account (via {bucket}'s policy)", "virtual",
+                                          [("(rewritten bucket policy)", [{"Effect": "Allow", "Action": "s3:*", "Resource": [
+                                              f"arn:aws:s3:::{bucket}", f"arn:aws:s3:::{bucket}/*"]}])])
         return vid
 
     # -- edges --------------------------------------------------------------
@@ -209,7 +228,14 @@ class Graph:
                                  escalation=not t.boundary_arn)
                             break
 
-        # 7. Create a brand-new identity: unbounded (= admin) or capped by a required boundary.
+        # 7. Rewrite a crown-jewel bucket's policy: its data now belongs to whoever the attacker names.
+        for bucket in sorted({s.resource.split(":::", 1)[1].split("/", 1)[0] for s in self.sinks
+                              if s.resource.startswith("arn:aws:s3:::") and self.v4}):
+            d = self.can(p, "s3:PutBucketPolicy", f"arn:aws:s3:::{bucket}")
+            if d:
+                edge(self._outsider(bucket), f"s3:PutBucketPolicy on {bucket} (grants an outside account)", "T1537", [d])
+
+        # 8. Create a brand-new identity: unbounded (= admin) or capped by a required boundary.
         for kind, create, put, cred in (("role", "iam:CreateRole", "iam:PutRolePolicy", None),
                                         ("user", "iam:CreateUser", "iam:PutUserPolicy", "iam:CreateAccessKey")):
             paths = sorted({x.id.split(f":{kind}", 1)[-1].rsplit("/", 1)[0] + "/" for x in self.principals
@@ -275,7 +301,14 @@ class Graph:
             return []
         p = self.node(nid)
         hits = []
+        outsider = nid.startswith("virtual:outsider:")
         for s in self.sinks:
+            if outsider:
+                # the attacker replaced the bucket policy, and SCPs don't bind their account; only an RCP does
+                ctx = {**BASE_CONTEXT, "aws:ResourceOrgID": realm.ORG_ID, "aws:PrincipalIsAWSService": "false"}
+                d = forseti.evaluate(forseti.Request(STRANGER, s.action, s.resource, ctx), identity=p.policies, rcps=self.rcps)
+                hits += [(s, d)] if d else []
+                continue
             d = self.can(p, s.action, s.resource, resource_policy=s.resource_policy)
             if d:
                 hits.append((s, d))
@@ -349,10 +382,18 @@ class Graph:
 
     def _path(self, entry: dict, hops: list[dict], sink_title: str, sink_id: str, final: forseti.Decision | None) -> dict:
         escalates = any(h["escalation"] for h in hops)
+        if self.v4 and not escalates and any(h["technique"] in TAKEOVER for h in hops):
+            # taking over an existing identity (rewriting its trust, launching code as it) to reach
+            # something the start couldn't reach on its own is an escalation, boundary or not
+            if entry["node"] not in self._direct:
+                self._direct[entry["node"]] = {sk.id for sk, _ in self.reaches(entry["node"])}
+            escalates = sink_id not in self._direct[entry["node"]]
         if entry["trust"] == "break-glass":
             severity = "exception"
         elif sink_id == "admin" or entry["trust"] == "untrusted":
             severity = "critical"
+        elif entry["trust"] == "pipeline":
+            severity = "info"   # the deployer's by-design reach (see module docstring)
         elif escalates:
             severity = "high"
         else:
@@ -375,8 +416,8 @@ class Graph:
         }
 
 
-def default_sinks(resources: list[Resource]) -> list[Sink]:
-    """The crown jewels: Baldr's vault, its KMS key, and the audit trail."""
+def default_sinks(resources: list[Resource], alarms: bool = True) -> list[Sink]:
+    """The crown jewels: Baldr's vault, its KMS key, the audit trail, and the alarms."""
     bucket = next((r for r in resources if r.kind == "s3_bucket" and r.name == realm.VAULT_BUCKET), None)
     policy = bucket.props.get("policy") if bucket else None
     policy = policy if isinstance(policy, list) else None
@@ -391,7 +432,9 @@ def default_sinks(resources: list[Resource]) -> list[Sink]:
         Sink("vault-write", "overwrite customer records (ransomware)", "s3:PutObject", obj, policy),
         Sink("key-delete", "schedule deletion of the vault's KMS key", "kms:ScheduleKeyDeletion", key_arn, None, "critical"),
         Sink("audit-off", "stop the audit trail", "cloudtrail:StopLogging", trail_arn, None, "critical"),
-    ]
+    ] + ([Sink("alarms-off", "switch off the real-time security alarms", "events:DisableRule",
+               f"arn:aws:events:{realm.REGION}:{realm.ACCOUNT_ID}:rule/muninn-mun-03-admin-granted", None, "critical")]
+         if alarms else [])
 
 
 def analyze(resources: list[Resource], **kw) -> dict:
