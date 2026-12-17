@@ -1,7 +1,5 @@
 name: website
 
-# Every push to main runs the saga on a fresh machine and publishes
-# the explainer site plus a freshly generated dashboard to GitHub Pages.
 on:
   push:
     branches: [main]
@@ -9,38 +7,50 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install -e .
-      - run: bifrost demo
+          cache: pip
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - run: pip install .
+      - name: Run the saga (its dashboard is published next to the website)
+        env:
+          NO_COLOR: "1"
+        run: bifrost saga
       - name: Assemble the site
         run: |
-          mkdir -p _site
-          cp site/* _site/
-          cp runtime/reports/hlidskjalf.html _site/dashboard.html
-      - uses: actions/upload-pages-artifact@v3
+          mkdir -p _site/reports
+          cp -r site/. _site/
+          cp runtime/reports/index.html _site/dashboard.html
+          cp runtime/reports/*.md runtime/reports/*.json runtime/reports/*.sarif _site/reports/
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

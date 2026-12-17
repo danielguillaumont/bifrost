@@ -1,0 +1,10 @@
+.git
+.venv
+runtime
+private
+**/__pycache__
+*.egg-info
+.pytest_cache
+docs
+site
+tests
