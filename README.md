@@ -37,7 +37,7 @@ Then **Ragnarök** asks whether any of it actually works beyond the one attack i
 | 6 | **Muninn** | 15 detections → 11 alerts → **1** incident; confirms the predicted path was walked | Threat detection | GuardDuty, a SIEM |
 | 7 | **Thor** | Preserve evidence, quarantine, repair, **replay Loki's keys to prove they're dead**, eradicate | Incident response (NIST 800-61) | SOAR |
 | 8 | **Mimir** | Restore from S3 versions; 12/12 SHA-256 match; RPO 0 | Backup and recovery | S3 Versioning, AWS Backup |
-| 9 | **Gleipnir** | **Replays the real trail through 5 SCPs** with an IAM policy engine: what they'd block, what they'd break | Preventive guardrails | AWS Organizations SCPs |
+| 9 | **Gleipnir** | **Replays the real trail through 7 SCPs and an RCP** with an IAM policy engine: what they'd block, what they'd break | Preventive guardrails | AWS Organizations SCPs |
 | 10 | **Huginn** | On-call opens SSH to the internet; a real-time rule fires and **it is reverted automatically**; no drift, no attack paths, 100/100 | Auto-remediation, verification | EventBridge + Lambda, Config |
 | 11 | **The Norns** | Postmortem, CIS v3.0.0 + NIST 800-53 assessment, SHA-256 evidence pack, dashboard | Governance, audit evidence | Audit Manager, Security Hub |
 
@@ -79,7 +79,7 @@ permissions:
   security-events: write     # SARIF → code scanning
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  - uses: danielguillaumont/bifrost@main
+  - uses: danielguillaumont/bifrost@v4.0.0
     with:
       path: terraform/prod     # one or more folders, planned together
       fail-on: high
@@ -132,7 +132,7 @@ docker run --rm -v "$PWD/runtime:/bifrost/runtime" bifrost saga
 | `bifrost huginn --live` | Huginn on a **real** AWS account (read-only calls, your credentials) |
 | `bifrost verify-evidence` | Re-hash the last run's evidence pack |
 | `bifrost laws` | List every rule, detection, guardrail and scenario |
-| `pytest` | 71 tests, including the full saga |
+| `pytest` | 76 tests, including the full saga |
 
 ## What's real and what's simulated
 
