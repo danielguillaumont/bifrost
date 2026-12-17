@@ -115,6 +115,7 @@ Emulator gaps are handled openly instead of hidden:
 - **Key status not enforced:** moto accepts deactivated keys, which is another reason containment relies on an explicit Deny.
 - **Service principals in trust policies crashed moto's trust check;** the patch matches them against a stand-in principal at path `/aws-service/` that plays EC2's metadata service. Its calls are logged as `AWSService`, like the real thing.
 - **No user permission boundaries:** moto drops them, one more reason the app moved to a role.
+- **Tags inside `CreateBucket`** (sent by AWS provider v6) are ignored by moto; the patch applies them.
 
 ## 12. What I'd add for a real organization
 

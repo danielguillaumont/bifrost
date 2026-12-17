@@ -13,6 +13,10 @@ bucket-policy statement is evaluated by moto as normal.
 A second gap: moto crashes on trust policies whose Principal is an AWS service
 (ec2.amazonaws.com). Those now match only the emulator's stand-in for that
 service, so the app gets EC2 instance-role credentials the way it would on AWS.
+
+A third: the AWS provider v6 sends a new bucket's tags inside CreateBucket.
+moto ignores them, so every plan would show the tags as missing. They are now
+applied as if PutBucketTagging had been called.
 """
 
 from __future__ import annotations
@@ -48,9 +52,35 @@ def _service_principal_match(statement: dict, caller_arn: str) -> bool:
     return bool(m and m.group(1) in services)
 
 
+def _create_bucket_tags(body: bytes | str | None) -> dict[str, str]:
+    """Tags sent inside CreateBucket (newer S3 feature, used by AWS provider v6)."""
+    if not body:
+        return {}
+    import xmltodict
+
+    try:
+        tags = xmltodict.parse(body)["CreateBucketConfiguration"]["Tags"]["Tag"]
+    except (KeyError, TypeError, ValueError):
+        return {}
+    tags = tags if isinstance(tags, list) else [tags]
+    return {t["Key"]: t.get("Value") or "" for t in tags}
+
+
 def _patch() -> None:
     from moto.iam.access_control import IAMPolicy, IAMPolicyStatement, PermissionResult
     from moto.s3.models import FakeBucket
+    from moto.s3.responses import S3Response
+
+    put_bucket = S3Response._bucket_response_put
+
+    def bucket_response_put(self, request, bucket_name, querystring):
+        result = put_bucket(self, request, bucket_name, querystring)
+        tags = {} if querystring else _create_bucket_tags(self.body)
+        if tags:
+            self.backend.put_bucket_tagging(bucket_name, tags)
+        return result
+
+    S3Response._bucket_response_put = bucket_response_put
 
     IAMPolicyStatement._check_principal = lambda self, principal: _service_principal_match(self._statement, principal)
 
