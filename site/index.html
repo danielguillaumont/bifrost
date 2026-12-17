@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,400..700&family=Schibsted+Grotesk:wght@400..800&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Runic&text=%E1%9A%A0%E1%9A%A2%E1%9A%A6%E1%9A%B1%E1%9A%B7%E1%9A%BA%E1%9A%BE%E1%9B%87%E1%9B%89%E1%9B%8F%E1%9B%92%E1%9B%97%E1%9B%9A%E1%9B%9C%E1%9B%9E%E1%9B%9F&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Runic&text=%E1%9A%A0%E1%9A%A2%E1%9A%A6%E1%9A%B1%E1%9A%B7%E1%9A%B8%E1%9A%B9%E1%9A%BA%E1%9A%BE%E1%9B%87%E1%9B%89%E1%9B%8F%E1%9B%92%E1%9B%97%E1%9B%9A%E1%9B%9C%E1%9B%9E%E1%9B%9F&display=swap">
 <link rel="stylesheet" href="assets/aurora.css">
 <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -133,6 +133,8 @@
       <div class="card god"><span class="rune">ᚠ</span><span class="role">Seer</span><h3>Frigg</h3><p>Knows every fate: maps every way an identity could become admin, and the one permission to remove.</p><div class="eq">≈ attack-path analysis · PMapper</div></div>
       <div class="card god"><span class="rune">ᚷ</span><span class="role">The chain</span><h3>Gleipnir</h3><p>Seven organization guardrails (SCPs) and a resource control policy, tested on the real audit log before rollout.</p><div class="eq">≈ AWS Organizations SCPs · RCPs</div></div>
       <div class="card god"><span class="rune">ᛞ</span><span class="role">Judge</span><h3>Forseti</h3><p>Decides, like AWS does, whether any call is allowed: the engine behind Frigg and Gleipnir.</p><div class="eq">≈ IAM policy simulator</div></div>
+      <div class="card god"><span class="rune">ᚸ</span><span class="role">Watchman's horn</span><h3>Gjallarhorn</h3><p>Guards the gate itself: refuses any pull request whose Terraform would run code, phone home or read secrets while it's checked.</p><div class="eq">≈ poisoned-pipeline defense</div></div>
+      <div class="card god"><span class="rune">ᚹ</span><span class="role">The silent one</span><h3>Víðarr</h3><p>Trims each identity to what it really used, and proves on the audit log that nothing breaks.</p><div class="eq">≈ IAM Access Analyzer unused access</div></div>
       <div class="card god"><span class="rune">ᚢ</span><span class="role">Scout</span><h3>Huginn</h3><p>Scans the live account and finds anything changed by hand.</p><div class="eq">≈ AWS Config · Wiz</div></div>
       <div class="card god"><span class="rune">ᛗ</span><span class="role">Memory</span><h3>Muninn</h3><p>Reads the audit log and detects attacks, step by step, with fifteen ATT&amp;CK-mapped rules.</p><div class="eq">≈ GuardDuty · a SIEM</div></div>
       <div class="card god"><span class="rune">ᚦ</span><span class="role">Protector</span><h3>Thor</h3><p>Locks the attacker out, repairs defenses, proves it worked, and reverts risky console changes on his own.</p><div class="eq">≈ SOAR · Lambda responders</div></div>
@@ -206,8 +208,33 @@
       <tr><td>Security alarms switched off first</td><td>Seen only two steps later</td><td>A detection on the alarms themselves, which fires on the first move</td></tr>
     </table>
     </div>
+    <p style="margin-top:28px">And would plain <b>least privilege</b> have been enough? Víðarr cuts each attacker's starting identity down to what it used on a normal day. Five of the six attacks fail on that cut alone, with not one normal call broken. The sixth, stolen app credentials, uses exactly what the app needs: that one is a network problem, and the network guardrail is what stops it.</p>
     <blockquote>The first run also caught two bugs: the new alert forwarder would have been blocked by an old guardrail, and the policy engine let someone into a role whose trust policy never named them. Both fixed before anything shipped. Every pull request now re-runs Ragnarök, and fails if a defense stops working.<cite>What measuring found</cite></blockquote>
     <p style="margin-top:36px"><a class="btn primary" href="reports/ragnarok.html">Open the scorecard from the latest run <span class="arrow">→</span></a></p>
+  </div>
+</section>
+
+<section id="gate">
+  <div class="wrap">
+    <div class="eyebrow"><span class="rune">ᚸ</span>Guarding the guard</div>
+    <h2>What if the attacker comes for the gate?</h2>
+    <p class="lead">Checking Terraform means running <code>terraform plan</code>, and plan isn't harmless: a pull request can make it run a program, send data to any website, read the build's secret token, or install a look-alike plugin, all before anyone has approved anything. Most pull-request bots check the code after that has already happened. Gjallarhorn checks first, and refuses.</p>
+    <div class="stats">
+      <div class="card stat"><b>20/20</b><span>hostile pull requests stopped, re-run on every change to Bifröst</span></div>
+      <div class="card stat"><b>5</b><span>layers: read first, only known plugins, re-check downloads, empty pockets, an honest comment</span></div>
+      <div class="card stat"><b>0</b><span>secrets in the plan's reach: the token is taken off the checkout and the environment is emptied</span></div>
+    </div>
+    <div class="table-wrap site-table">
+    <table>
+      <tr><th>The attack</th><th>What stops it</th></tr>
+      <tr><td>A data source that runs any command, or sends data out</td><td>Only allow-listed plugins, checked before plan and enforced by Terraform's own config</td></tr>
+      <tr><td>Reading the build's token from <code>.git/config</code>, even through a path built in pieces</td><td>File reads stay inside the module, and the token is removed from the checkout anyway</td></tr>
+      <tr><td>A look-alike plugin (<code>hashlcorp/aws</code>) or a poisoned module download</td><td>The allow-list, and every downloaded module re-checked before plan</td></tr>
+      <tr><td>A resource named so the comment reads "PASSED" or links somewhere</td><td>Every value escaped; the comment edited only if the bot wrote it</td></tr>
+      <tr><td>Making the gate print a secret into its own comment</td><td>Every output scrubbed, with no way to opt out</td></tr>
+    </table>
+    </div>
+    <p style="margin-top:28px">The same check runs as a <code>pre-commit</code> hook, before code even leaves a laptop. And <code>bifrost why</code> explains any allow or deny layer by layer, naming the one statement that decided it.</p>
   </div>
 </section>
 
@@ -237,7 +264,7 @@
         <li>Every API call is signed and checked by IAM. "Access denied" really is denied</li>
         <li>Audit records in the real CloudTrail format: the rules run on real AWS logs too</li>
         <li>S3 versions, encryption key states, alert rules</li>
-        <li>CI on every push: 76 tests including the full saga, the Ragnarök scorecard as a regression gate, a security gate, CodeQL, secret and dependency scans, an image scan with an SBOM, signed build provenance</li>
+        <li>CI on every push: 118 tests including the full saga, the 20-attack gate drill, the Ragnarök scorecard as a regression gate, a security gate, CodeQL, secret and dependency scans, an image scan with an SBOM, signed build provenance</li>
       </ul></div>
       <div class="card pretend"><h3><span class="sev info">pretend</span></h3><ul>
         <li>AWS itself: a local emulator (moto), so the attack is safe and free</li>

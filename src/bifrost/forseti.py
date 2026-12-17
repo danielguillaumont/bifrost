@@ -376,6 +376,46 @@ def _named(docs, name: str) -> list[tuple[str, dict]]:
     return out
 
 
+def _layers(identity, resource, boundary, scps, session, rcps) -> dict[str, list]:
+    return {
+        "rcp": _named(rcps, "rcp"),
+        "scp": _named(scps, "scp") if scps is not None else [],
+        "resource": _named(resource, "resource-policy"),
+        # a boundary / session policy is ONE document (a dict, JSON, or a list of statements)
+        "boundary": _named([("permissions boundary", boundary)] if boundary is not None else [], "boundary"),
+        "session": _named([("session policy", session)] if session is not None else [], "session"),
+        "identity": _named(identity, "identity"),
+    }
+
+
+LAYERS = [("rcp", "Resource control policies"), ("scp", "Service control policies"), ("resource", "Resource policy"),
+          ("boundary", "Permissions boundary"), ("session", "Session policy"), ("identity", "Identity policies")]
+
+
+def explain(req: Request, identity=(), resource=(), boundary=None, scps=None, session=None, rcps=()) -> dict:
+    """The decision plus every layer AWS looks at, in order: which statements allow, which deny, and which
+    layer is absent. evaluate() stops at the first decisive statement; this shows the whole picture
+    (the offline twin of IAM's access troubleshooter)."""
+    decision = evaluate(req, identity, resource, boundary, scps, session, rcps)
+    ctx = _context(req)
+    layers = _layers(identity, resource, boundary, scps, session, rcps)
+    present = {"rcp": bool(rcps), "scp": scps is not None, "resource": bool(resource),
+               "boundary": boundary is not None, "session": session is not None, "identity": True}
+    rows = []
+    for key, title in LAYERS:
+        allows, denies = [], []
+        for label, st in layers[key]:
+            if _matches(st, req, ctx, resource_policy=(key == "resource")) is None:
+                continue
+            (denies if st.get("Effect") == "Deny" else allows).append(_label(label, st))
+        rows.append({"layer": key, "title": title, "present": present[key], "statements": len(layers[key]),
+                     "allows": allows, "denies": denies})
+    return {"request": {"principal": req.principal, "action": req.action, "resource": req.resource},
+            "decision": {"allowed": decision.allowed, "effect": decision.effect, "reason": decision.reason,
+                         "statement": decision.statement},
+            "layers": rows, "context": {k: v for k, v in ctx.items() if isinstance(v, (str, int, float, bool))}}
+
+
 def evaluate(req: Request, identity=(), resource=(), boundary=None, scps=None, session=None, rcps=()) -> Decision:
     """Decide one request. Each policy argument is a list of documents, or of
     (label, document) pairs so the Decision can say which policy decided.
@@ -388,15 +428,7 @@ def evaluate(req: Request, identity=(), resource=(), boundary=None, scps=None, s
         return Decision(True, "Allow", f"{req.action} needs no permission and cannot be denied")
 
     ctx = _context(req)
-    layers = {
-        "rcp": _named(rcps, "rcp"),
-        "scp": _named(scps, "scp") if scps is not None else [],
-        "resource": _named(resource, "resource-policy"),
-        # a boundary / session policy is ONE document (a dict, JSON, or a list of statements)
-        "boundary": _named([("permissions boundary", boundary)] if boundary is not None else [], "boundary"),
-        "session": _named([("session policy", session)] if session is not None else [], "session"),
-        "identity": _named(identity, "identity"),
-    }
+    layers = _layers(identity, resource, boundary, scps, session, rcps)
     hits: dict[str, list] = {k: [] for k in layers}
     for layer, stmts in layers.items():
         for label, st in stmts:

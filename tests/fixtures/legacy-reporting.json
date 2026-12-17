@@ -1,0 +1,7 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "ManageReportPolicy", "Effect": "Allow", "Action": ["iam:PutUserPolicy", "iam:GetUser", "iam:ListUserPolicies"], "Resource": "*"},
+    {"Sid": "ListBuckets", "Effect": "Allow", "Action": ["s3:ListAllMyBuckets"], "Resource": "*"}
+  ]
+}

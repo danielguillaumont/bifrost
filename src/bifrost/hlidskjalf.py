@@ -422,6 +422,46 @@ def _ratio(n: int, d: int) -> str:
     return f"{n}/{d}"
 
 
+def _least_privilege(rows: list[dict]) -> str:
+    """Víðarr: each foothold trimmed to its legitimate use, and what that cut alone would have done."""
+    if not rows:
+        return ""
+    body = []
+    for r in rows:
+        cut = (f"<code>{escape(', '.join(a for s in r['policy']['Statement'] for a in s['Action']))}</code>"
+               if r["policy"] else "<b>disable it</b> <span class='dim'>(no legitimate use)</span>")
+        paths = f"{len(r['paths_before'])} → {len(r['paths_after'])}"
+        body.append(f"<tr><td><b>{escape(r['scenario'])}</b></td><td><code>{escape(r['name'])}</code></td>"
+                    f"<td class='num'>{r['calls']}</td><td class='num'>{len(r['unused'])}/{len(r['granted'])}</td><td>{cut}</td>"
+                    f"<td class='num'>{len(r['legit_broken'])}</td><td class='num'>{paths}</td>"
+                    f"<td>{'<span class=okc>✔</span> yes' if r['prevented'] else '<span class=badc>✘</span> no'}</td></tr>")
+    prevented = sum(r["prevented"] for r in rows)
+    return (_h2("Víðarr", "Least privilege · proved by replay", "Trim every foothold to what it actually used",
+                f"Built from the benign half of the trail only; {prevented} of {len(rows)} attacks would have failed on the cut alone")
+            + "<table><tr><th></th><th>Identity</th><th>Calls used</th><th>Unused</th><th>Minimal policy</th>"
+              "<th>Broken</th><th>Paths</th><th>Stops it</th></tr>" + "".join(body) + "</table>"
+            + "<p class='dim'><b>Calls used</b>: allowed calls in the benign trail. <b>Unused</b>: granted action patterns "
+              "never used. <b>Broken</b>: legitimate calls the minimal policy would deny (replayed through Forseti). "
+              "<b>Paths</b>: critical/high Frigg attack paths from the identity, before → after.</p>"
+            + "<p class='note'>A cut that stops nothing is still an answer: stolen credentials that use exactly the permissions "
+              "the app needs (R2) are a network problem, which SCP 06 solves.</p>")
+
+
+def _drill(result: dict | None) -> str:
+    """The Gjallarhorn drill: hostile pull requests against the gate itself."""
+    if not result:
+        return ""
+    body = []
+    for c in result["cases"]:
+        state = ("<span class='dim'>skipped</span>" if c["skipped"] else
+                 "<span class='okc'>✔</span> stopped" if c["stopped"] else "<span class='badc'>✘</span> got through")
+        body.append(f"<tr><td><b>{escape(c['id'])}</b></td><td><b>{escape(c['title'])}</b><br>"
+                    f"<span class='dim'>{escape(c['technique'])}</span></td><td>{escape(c['layer'])}</td><td style='white-space:nowrap'>{state}</td></tr>")
+    return (_h2("Gjallarhorn", "Attacks on the gate itself", f"{result['stopped']}/{result['ran']} hostile pull requests stopped",
+                "Code that runs during terraform plan, stolen tokens, forged verdicts: each must be stopped by a named layer")
+            + "<table><tr><th></th><th>Attack</th><th>Stopped by</th><th></th></tr>" + "".join(body) + "</table>")
+
+
 def scorecard(report: dict) -> str:
     cur, base = report["current"], report["baseline"]
     cs, bs = cur["summary"], base["summary"]
@@ -484,6 +524,8 @@ def scorecard(report: dict) -> str:
                     f"<td>{t['blocked']} <span class='dim'>(v3.0: {o['blocked']})</span></td>"
                     f"<td>{t['detected']} <span class='dim'>(v3.0: {o['detected']})</span></td></tr>")
     fps = "".join(f"<li><code>{escape(a['detection'])}</code> {escape(a['summary'])}</li>" for a in cur["false_positives"])
+    least = _least_privilege(report.get("least_privilege") or [])
+    gate = _drill(report.get("drill"))
     inv, binv = cur["inventory"], base["inventory"]
     return f"""<!DOCTYPE html>
 <html lang="en"><head>{brand.head("Ragnarök · Bifröst control validation", "Six attack scenarios, every control layer scored: predict, prevent, detect, precision.", CSS + SCORE_CSS)}</head><body>
@@ -511,6 +553,8 @@ that shipped in v3.0 ({binv['detections']} detections, {binv['scps']} SCPs) and 
 <table><tr><th>Tactic</th><th>Technique</th><th>Uses</th><th>Blocked</th><th>Detected</th></tr>{''.join(tech)}</table>
 {f'<h2>False positives</h2><ul>{fps}</ul>' if fps else '<p class="note">0 false positives: no alert touched a benign record (pipeline re-applies, the app, the scanner, engineers on the VPN).</p>'}
 
+{least}
+{gate}
 {_h2("Norns", "Method", "How it is scored")}
 <p class="dim"><b>Predict</b>: Frigg's attack-path analysis of the live account (taken after the weaknesses are planted, before any attack)
 has a critical/high path from the scenario's foothold to its objective (“exposure”: the foothold can reach it directly, no escalation).

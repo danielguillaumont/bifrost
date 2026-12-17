@@ -1,0 +1,22 @@
+# Use Bifröst from pre-commit (https://pre-commit.com):
+#
+#   repos:
+#     - repo: https://github.com/danielguillaumont/bifrost
+#       rev: v5.0.0
+#       hooks:
+#         - id: bifrost-gjallarhorn
+#         - id: bifrost-leaks
+- id: bifrost-gjallarhorn
+  name: Gjallarhorn (Terraform that would run code, call out or read files during plan)
+  description: The Heimdall gate's pre-plan check, without Terraform. Fast enough for every commit.
+  entry: bifrost gjallarhorn
+  language: python
+  files: \.tf(\.json)?$
+  require_serial: true
+- id: bifrost-leaks
+  name: Bifröst secret scan
+  description: AWS keys, GitHub tokens, private keys and high-entropy secrets, before they reach a commit.
+  entry: bifrost leaks .
+  language: python
+  pass_filenames: false
+  always_run: true

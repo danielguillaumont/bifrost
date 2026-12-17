@@ -64,6 +64,7 @@ Every character has one Elder Futhark rune (`brand.RUNES`). They lead section ey
 | ᚷ Gleipnir | ᛞ Forseti | ᚢ Huginn | ᛗ Muninn |
 | ᚦ Thor (*thurisaz*, his own rune) | ᛇ Mimir | ᛉ Ratatoskr | ᚾ The Norns |
 | ᚱ Ragnarök (*raidō*, the journey) | ᛚ Loki | ᛜ Freyr (*ingwaz*, Ing-Freyr) | ᛟ Odin |
+| ᚸ Gjallarhorn (Anglo-Saxon *gār*, the futhark has no 25th rune) | ᚹ Víðarr (*wunjo*) | | |
 
 ## Rules
 

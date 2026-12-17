@@ -156,3 +156,25 @@ Security results only help if people read them, so the reports are designed, not
 - **Reports stay single files.** CSS is inlined and the web fonts are optional, so a dashboard can be attached to an incident ticket or opened offline and still look right.
 
 The full guide, with the logo, palette, type and runes, is in [BRAND.md](BRAND.md).
+
+## 15. Gjallarhorn: the gate is part of the attack surface
+
+A gate that plans pull-request Terraform executes the pull request. Providers are binaries, `data "external"` runs a program, `data "http"` makes a request, `file()` reads anything the runner can, and `init` downloads modules: all before a human approves. That is poisoned pipeline execution, and it turns the security tool into the way in.
+
+**Static first, then defense in depth.** Gjallarhorn reads the raw text of every `.tf` and `.tf.json` before `init`, so nothing has run yet when it refuses. Regex over HCL can be evaded in ways a parser wouldn't be, so every law also has a second layer that doesn't depend on the text: the CLI config can only install allow-listed providers whatever the source says; the plan's environment has nothing worth stealing; the token is gone from `.git/config`; downloaded modules are inspected again before `plan`.
+
+**Fail closed, explain why.** A refused change gets a full report (score 0, every GJ finding with file and line, SARIF), not an error, because the author needs to know what to change.
+
+**One idiom allowed.** `file()` with a computed path is refused, except `file("${path.module}/dir/${each.value}")` when `for_each` is a `fileset()` in the module. That is how Gleipnir loads its SCPs; refusing it would push users to turn the check off.
+
+**Proved by a drill.** Each attack in the threat model is a case in `bifrost drill` that must be stopped by a *named* layer. CI fails if any gets through, or if any is skipped. The drill found a real bug on its first run: Markdown escaping turned `ghs_` into `ghs\_`, which hid tokens from the redactor. Scrubbing now runs before escaping.
+
+## 16. Víðarr: least privilege from evidence
+
+"Remove unused permissions" is advice everyone gives and few follow, because nobody can say what will break. Víðarr makes it a proof: build the policy from allowed CloudTrail calls only (an AccessDenied isn't a permission the identity needed), group objects under one prefix into one grant, replay every legitimate call through Forseti against the new policy and require zero breaks, then re-walk Frigg's graph to show which attack paths close. An identity with no use at all gets "disable it", the honest answer.
+
+In Ragnarök the policy is built from the benign half of the recording only, so the attack can't teach Víðarr what to allow. The weakness is the window: a quarterly job looks unused in a week of logs. In production, rightsize from 90 days and keep the result behind the gate's review.
+
+## 17. Explaining decisions, and speaking OCSF
+
+`bifrost why` uses the same `evaluate()` as everything else and then walks every layer in AWS's order to show what matched where. The decision and the explanation can't disagree, because the decision comes from the same function. Muninn's alerts export as OCSF Detection Findings (class 2004), the schema AWS Security Lake and most SIEMs ingest, so the detections can leave the demo.

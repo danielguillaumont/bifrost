@@ -484,3 +484,51 @@ def watch(events: list[dict]) -> dict:
         "incidents": correlate(alerts),
         "detections": [{k: v for k, v in asdict(d).items() if k != "check"} for d in DETECTIONS],
     }
+
+
+# --------------------------------------------------------------------------
+# OCSF: the open schema AWS Security Lake and most SIEMs read
+# --------------------------------------------------------------------------
+OCSF_VERSION = "1.3.0"
+_OCSF_SEVERITY = {"info": (1, "Informational"), "low": (2, "Low"), "medium": (3, "Medium"), "high": (4, "High"),
+                  "critical": (5, "Critical")}
+
+
+def _ms(ts: str) -> int:
+    from datetime import datetime
+
+    return int(datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp() * 1000)
+
+
+def to_ocsf(alerts: list[dict], product_version: str = "") -> list[dict]:
+    """Each alert as an OCSF Detection Finding (class 2004): ready for Security Lake or a SIEM."""
+    out = []
+    for a in alerts:
+        sid, sname = _OCSF_SEVERITY.get(a["severity"], (99, a["severity"].title()))
+        first, last = _ms(a["first_seen"]), _ms(a["last_seen"])
+        finding = {
+            "category_uid": 2, "category_name": "Findings",
+            "class_uid": 2004, "class_name": "Detection Finding",
+            "activity_id": 1, "activity_name": "Create", "type_uid": 200401,
+            "severity_id": sid, "severity": sname,
+            "status_id": 1, "status": "New",
+            "time": first,
+            "message": a["summary"],
+            "metadata": {"version": OCSF_VERSION, "product": {"name": "Bifröst Muninn", "vendor_name": "Bifröst",
+                                                              "version": product_version}},
+            "finding_info": {
+                "uid": f"{a['detection']}:{(a['event_ids'] or ['?'])[0]}",
+                "title": a["title"], "desc": a["summary"],
+                "first_seen_time": first, "last_seen_time": last,
+                "analytic": {"uid": a["detection"], "name": a["title"], "type_id": 1, "type": "Rule"},
+                "attacks": [{"technique": {"uid": a["technique"]}, "tactic": {"name": a["tactic"]}}],
+                "related_events": [{"uid": e} for e in a["event_ids"] if e],
+            },
+            "actor": {"user": {"name": a["identity"],
+                               **({"credential_uid": a["access_keys"][0]} if a["access_keys"] else {})}},
+            "cloud": {"provider": "AWS", "region": realm.REGION, "account": {"uid": realm.ACCOUNT_ID}},
+        }
+        if a["source_ips"]:
+            finding["src_endpoint"] = {"ip": a["source_ips"][0]}
+        out.append(finding)
+    return out

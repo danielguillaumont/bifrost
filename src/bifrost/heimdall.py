@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import frigg, tyr
+from . import __version__, frigg, gjallarhorn, leaks, tyr
 from .model import from_plan
 
 _RESOURCE = re.compile(r'^[ \t]*resource\s+"([^"]+)"\s+"([^"]+)"', re.M)
@@ -62,6 +62,47 @@ def scan_plan(plan: dict, sources: list[tuple[Path, str]] | None = None) -> dict
     return report
 
 
+def refused(result: dict) -> dict:
+    """The report for a change Gjallarhorn wouldn't plan: same shape as a real one, score 0, nothing executed."""
+    report = tyr.evaluate([], live=False)
+    report["attack_paths"] = frigg.analyze([])
+    report["findings"] = gjallarhorn.findings(result)
+    for f in report["findings"]:
+        report["counts"][f["severity"]] += 1
+    report["score"] = 0
+    report["refused"] = True
+    report["gjallarhorn"] = result
+    report["blocking"] = [f for f in report["findings"] if f["severity"] in ("critical", "high")]
+    return report
+
+
+def add_warnings(report: dict, result: dict) -> dict:
+    """A change that was planned can still carry Gjallarhorn's non-blocking findings (provisioners, unpinned modules)."""
+    report["gjallarhorn"] = result
+    for f in gjallarhorn.findings(result):
+        report["findings"].append(f)
+        report["counts"][f["severity"]] += 1
+    return report
+
+
+_MD_ESCAPE = str.maketrans({"|": "\\|", "<": "&lt;", ">": "&gt;", "[": "\\[", "]": "\\]", "*": "\\*", "_": "\\_",
+                            "\n": " ", "\r": " "})
+
+
+def md(value) -> str:
+    """Plan values are attacker-controlled: they must not break the table, fake a verdict, inject a link or
+    HTML, or @mention anyone. Prose is escaped; see code() for values shown as code."""
+    # redact first: escaping turns ghs_… into ghs\_… and the redactor would no longer see the token
+    text = leaks.scrub(str(value))[0]
+    return text.translate(_MD_ESCAPE).replace("@", "@\u2060").replace("#", "#\u2060")
+
+
+def code(value) -> str:
+    """A value shown as `code`: backticks can't close the span early, pipes can't split the table row."""
+    text = leaks.scrub(str(value))[0].replace("`", "ʼ").replace("|", "¦").replace("\n", " ").replace("\r", " ")
+    return f"`{text}`"
+
+
 def passed(report: dict, fail_on: str = "high") -> bool:
     limit = tyr.SEVERITY_ORDER.index(fail_on)
     return not any(tyr.SEVERITY_ORDER.index(f["severity"]) <= limit for f in report["findings"])
@@ -69,7 +110,7 @@ def passed(report: dict, fail_on: str = "high") -> bool:
 
 def to_sarif(report: dict) -> dict:
     rules = []
-    for lw in [*tyr.LAWS, PATH_RULE]:
+    for lw in [*tyr.LAWS, PATH_RULE, *gjallarhorn.LAWS.values()]:
         rules.append({
             "id": lw.id,
             "name": lw.title,
@@ -102,7 +143,7 @@ def to_sarif(report: dict) -> dict:
             "tool": {"driver": {
                 "name": "Heimdall",
                 "informationUri": "https://github.com/danielguillaumont/bifrost",
-                "semanticVersion": "4.0.0",
+                "semanticVersion": __version__,
                 "rules": rules,
             }},
             "results": results,
@@ -113,10 +154,13 @@ def to_sarif(report: dict) -> dict:
 def to_markdown(report: dict, title: str = "Heimdall · Terraform security gate", fail_on: str = "high") -> str:
     ok = passed(report, fail_on)
     c = report["counts"]
+    verdict = ("PASSED: the bridge is open" if ok else
+               "REFUSED: Gjallarhorn would not let this code be planned" if report.get("refused") else
+               "BLOCKED: Heimdall closed the bridge")
     lines = [
         f"## {'✅' if ok else '⛔'} {title}",
         "",
-        f"**{'PASSED: the bridge is open' if ok else 'BLOCKED: Heimdall closed the bridge'}** · "
+        f"**{verdict}** · "
         f"posture score **{report['score']}/100** · {report['resources']} resources checked · "
         f"blocking at **{fail_on}** and above",
         "",
@@ -125,8 +169,8 @@ def to_markdown(report: dict, title: str = "Heimdall · Terraform security gate"
     if report["findings"]:
         lines += ["", "| Severity | Law | Resource | Finding | Where |", "|---|---|---|---|---|"]
         for f in report["findings"]:
-            where = f"`{f['file']}:{f['line']}`" if f.get("file") else ""
-            lines.append(f"| {f['severity']} | {f['law']} ({f['control']}) | `{f['address']}` | {f['message']} | {where} |")
+            where = code(f"{f['file']}:{f['line']}") if f.get("file") else ""
+            lines.append(f"| {f['severity']} | {f['law']} ({f['control']}) | {code(f['address'])} | {md(f['message'])} | {where} |")
     if report["not_evaluable"]:
         lines += ["", f"_{len(report['not_evaluable'])} check(s) could not be evaluated at plan time (values known only after apply)._"]
     return "\n".join(lines) + "\n"
@@ -154,9 +198,9 @@ def diff(base: dict, head: dict) -> dict:
 
 
 def _chain(p: dict) -> str:
-    hops = " → ".join(f"`{h['to']}` _({h['via']})_" for h in p["hops"])
-    sink = "**ADMIN**" if p["sink"] == "admin" else f"**{p['sink_title']}**"
-    return f"**{p['entry']}** → `{p['start']}`" + (f" → {hops}" if hops else "") + f" → {sink}"
+    hops = " → ".join(f"{code(h['to'])} ({md(h['via'])})" for h in p["hops"])
+    sink = "**ADMIN**" if p["sink"] == "admin" else f"**{md(p['sink_title'])}**"
+    return f"**{md(p['entry'])}** → {code(p['start'])}" + (f" → {hops}" if hops else "") + f" → {sink}"
 
 
 def to_comment(head: dict, delta: dict | None, fail_on: str = "high") -> str:
@@ -164,8 +208,13 @@ def to_comment(head: dict, delta: dict | None, fail_on: str = "high") -> str:
     ok = passed(head, fail_on)
     blocking = [f for f in (delta["new_findings"] if delta else head["findings"])
                 if tyr.SEVERITY_ORDER.index(f["severity"]) <= tyr.SEVERITY_ORDER.index(fail_on)]
-    lines = [COMMENT_MARKER, f"### {'✅' if ok else '⛔'} Heimdall: {'no new risk' if ok and not blocking else 'this change opens risk'}", "",
-             f"Posture score **{head['score']}/100** · {head['resources']} resources · blocking at **{fail_on}**+"]
+    verdict = ("refused to plan this change" if head.get("refused") else
+               "no new risk" if ok and not blocking else "this change opens risk")
+    lines = [COMMENT_MARKER, f"### {'✅' if ok and not blocking else '⛔'} Heimdall: {verdict}", ""]
+    if head.get("refused"):
+        lines += ["**Gjallarhorn** found Terraform that would run a program, call out, or read files outside its folder "
+                  "during `terraform plan`. Nothing was planned or executed. A maintainer can review the lines below.", ""]
+    lines += [f"Posture score **{head['score']}/100** · {head['resources']} resources · blocking at **{fail_on}**+"]
     if delta is not None:
         lines[-1] += (f" · **{len(delta['new_findings'])}** new finding(s), {len(delta['fixed_findings'])} fixed · "
                       f"**{len(delta['new_paths'])}** new attack path(s), {len(delta['closed_paths'])} closed")
@@ -177,11 +226,11 @@ def to_comment(head: dict, delta: dict | None, fail_on: str = "high") -> str:
         lines += ["", "#### " + ("New findings" if delta else "Findings"), "",
                   "| Severity | Rule | Resource | Finding | Where |", "|---|---|---|---|---|"]
         for f in shown:
-            where = f"`{f['file']}:{f['line']}`" if f.get("file") else ""
-            lines.append(f"| {f['severity']} | {f['law']} | `{f['address']}` | {f['message']} | {where} |")
+            where = code(f"{f['file']}:{f['line']}") if f.get("file") else ""
+            lines.append(f"| {f['severity']} | {f['law']} | {code(f['address'])} | {md(f['message'])} | {where} |")
     if delta and delta["fixed_findings"]:
         lines += ["", f"<details><summary>{len(delta['fixed_findings'])} finding(s) fixed by this change</summary>", ""]
-        lines += [f"- ~~{f['law']} `{f['address']}`: {f['message']}~~" for f in delta["fixed_findings"]]
+        lines += [f"- ~~{f['law']} {code(f['address'])}: {md(f['message'])}~~" for f in delta["fixed_findings"]]
         lines += ["", "</details>"]
     lines += ["", "<sub>Bifröst Heimdall: Terraform plan → policy-as-code laws + IAM attack-path analysis, "
               "run in a local AWS emulator (no cloud credentials).</sub>"]

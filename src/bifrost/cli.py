@@ -17,11 +17,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 
-from . import __version__, compliance, frigg, gleipnir, heimdall, huginn, leaks, muninn, realm, saga, terraform, tyr
+from . import __version__, compliance, frigg, gjallarhorn, gleipnir, heimdall, huginn, leaks, muninn, realm, saga, terraform, tyr
 from .model import from_plan
 from .realm import paint, say, sev
 
@@ -47,15 +48,22 @@ def _emit(report: dict, args, title: str) -> int:
     if getattr(args, "base", None):
         delta = heimdall.diff(realm.read_json(Path(args.base)), report)
         report["diff"] = {k: len(v) for k, v in delta.items()}
+    # everything below leaves the runner (a PR comment, code scanning, the job page): no secret goes with it
+    clean = lambda text: leaks.scrub(text)[0]  # noqa: E731
+
+    def write(path: str, text: str) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(clean(text), encoding="utf-8")
+
     if getattr(args, "json", None):
-        realm.write_json(Path(args.json), report)
+        write(args.json, json.dumps(report, indent=2, default=str))
     if getattr(args, "comment", None):
-        Path(args.comment).write_text(heimdall.to_comment(report, delta, args.fail_on), encoding="utf-8")
+        write(args.comment, heimdall.to_comment(report, delta, args.fail_on))
     if args.sarif:
-        realm.write_json(Path(args.sarif), heimdall.to_sarif(report))
-    md = heimdall.to_markdown(report, title, args.fail_on)
+        write(args.sarif, json.dumps(heimdall.to_sarif(report), indent=2, default=str))
+    md = clean(heimdall.to_markdown(report, title, args.fail_on))
     if args.markdown:
-        Path(args.markdown).write_text(md, encoding="utf-8")
+        write(args.markdown, md)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(md)
@@ -70,8 +78,25 @@ def _emit(report: dict, args, title: str) -> int:
         f"{len(report['findings'])} findings")
     for f in report["findings"]:
         where = f" ({f['file']}:{f['line']})" if f.get("file") else ""
-        say(f"  {sev(f['severity'])} {f['law']:<11} {f['address']}: {f['message']}{where}")
+        say(clean(f"  {sev(f['severity'])} {f['law']:<11} {f['address']}: {f['message']}{where}"))
     return 0 if ok else 1
+
+
+SKIP_COPY = {".git", ".terraform"}
+
+
+def _copy_module(folder: Path, work: Path) -> None:
+    """Copy a Terraform folder into the gate's workspace: regular files only. Links are never followed
+    (Gjallarhorn has already refused any), and old state or plans stay behind."""
+    for path in sorted(folder.rglob("*")):
+        rel = path.relative_to(folder)
+        if any(part in SKIP_COPY for part in rel.parts) or path.is_symlink() or not path.is_file():
+            continue
+        if path.name.endswith((".tfstate", ".tfstate.backup", ".tfplan")):
+            continue
+        dest = work / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(path.read_bytes())
 
 
 def cmd_gate(args) -> int:
@@ -80,28 +105,180 @@ def cmd_gate(args) -> int:
         return _emit(report, args, f"Heimdall · {args.plan}")
     if not args.folders:
         sys.exit("give one or more Terraform folders, or --plan plan.json")
+    import shutil
+
+    allowed = tuple(dict.fromkeys([*gjallarhorn.ALLOWED_PROVIDERS, *(a.lower() for a in args.allow_provider or [])]))
+    folders = [Path(f).resolve() for f in args.folders]
+    labels = [f.relative_to(Path.cwd()).as_posix() if f.is_relative_to(Path.cwd()) else f.name for f in folders]
+    title = f"Heimdall · {' + '.join(args.folders)}"
+
+    # 1. Gjallarhorn reads the change before anything runs. A blocking finding means nothing is planned.
+    result = gjallarhorn.merge([gjallarhorn.inspect(f, allowed, label) for f, label in zip(folders, labels, strict=True)])
+    say(f"Gjallarhorn: {result['files']} Terraform file(s) read · {len(result['hits'])} finding(s)"
+        f"{' · REFUSED to plan' if result['blocked'] else ''}")
+    if result["blocked"]:
+        return _emit(heimdall.refused(result), args, title)
     if not terraform.available():
         sys.exit("terraform is not on PATH")
-    import shutil
 
     from .emulator import Yggdrasil
 
     home = realm.Home.at(args.home)
-    folders = [Path(f).resolve() for f in args.folders]
     with Yggdrasil(home) as y:
         work = home.root / "workspaces" / "gate"
         if work.exists():
             shutil.rmtree(work)
         work.mkdir(parents=True)
         for folder in folders:
-            for tf in list(folder.glob("*.tf")) + list(folder.glob(".terraform.lock.hcl")):
-                shutil.copy(tf, work / tf.name)
+            _copy_module(folder, work)
         terraform.emulator_overrides(work, y.endpoint)
-        ws = terraform.Workspace(work, home, "gate", y.endpoint, y.odin)
+        ws = terraform.Workspace(work, home, "gate", y.endpoint, y.odin, allowed)
         ws.init()
-        sources = [(f, f.relative_to(Path.cwd()).as_posix() if f.is_relative_to(Path.cwd()) else f.name) for f in folders]
-        report = heimdall.scan_plan(ws.plan(), sources)
-    return _emit(report, args, f"Heimdall · {' + '.join(args.folders)}")
+        # 2. init downloaded remote modules: they're code too, and get the same reading
+        downloaded = home.dir("terraform", ".gate") / "modules"
+        if downloaded.exists():
+            fetched = gjallarhorn.inspect(downloaded, allowed, "(downloaded modules)", root_module=False)
+            result = gjallarhorn.merge([result, fetched])
+            if fetched["blocked"]:
+                say("Gjallarhorn: a downloaded module would run, call out or read outside its folder · REFUSED to plan")
+                return _emit(heimdall.refused(result), args, title)
+        report = heimdall.scan_plan(ws.plan(), list(zip(folders, labels, strict=True)))
+    return _emit(heimdall.add_warnings(report, result), args, title)
+
+
+def _policies(paths: list[str] | None) -> list[tuple[str, dict]]:
+    """Policy documents from files or folders of *.json, labelled by file name."""
+    out = []
+    for raw in paths or []:
+        path = Path(raw)
+        for f in sorted(path.glob("*.json")) if path.is_dir() else [path]:
+            out.append((f.stem, realm.read_json(f)))
+    return out
+
+
+def cmd_why(args) -> int:
+    from . import forseti
+
+    if args.event:
+        try:
+            req = gleipnir.to_request(realm.read_json(Path(args.event)))
+        except (OSError, ValueError) as e:
+            sys.exit(f"can't read {args.event} as a CloudTrail record: {e}")
+        if req is None:
+            sys.exit("that CloudTrail record is from an AWS service or anonymous: no IAM decision to explain")
+    else:
+        if not (args.action and args.principal):
+            sys.exit("give ACTION and --principal (or --event record.json)")
+        ctx = dict(kv.split("=", 1) for kv in args.context or [])
+        req = forseti.Request(args.principal, args.action, args.resource or "*", ctx)
+    identity, boundary = _policies(args.identity), None
+    if args.plan:
+        found = [p for p in frigg.principals(from_plan(realm.read_json(Path(args.plan))))[0]
+                 if req.principal in (p.id, p.name) or forseti.role_of_session(req.principal) == p.id]
+        if not found:
+            sys.exit(f"{req.principal} is not an IAM user or role in that plan")
+        identity += found[0].policies
+        boundary = found[0].boundary
+        if not req.principal.startswith("arn:"):
+            req = forseti.Request(found[0].id, req.action, req.resource, req.context)
+    if args.boundary:
+        boundary = realm.read_json(Path(args.boundary))
+    scps = _policies(args.scp) if args.scp else None
+    rcps = _policies(args.rcp)
+    if not args.event:
+        # what every real request carries (as in a CloudTrail replay); --context overrides any of it
+        account = req.principal.split(":")[4] if req.principal.count(":") >= 5 else realm.ACCOUNT_ID
+        ctx = {"aws:PrincipalArn": req.principal, "aws:PrincipalAccount": account, "aws:RequestedRegion": realm.REGION,
+               "aws:SecureTransport": "true", "aws:ViaAWSService": "false", "aws:PrincipalIsAWSService": "false",
+               "aws:ResourceOrgID": realm.ORG_ID, **({"aws:PrincipalOrgID": realm.ORG_ID} if account == realm.ACCOUNT_ID else {})}
+        req = forseti.Request(req.principal, req.action, req.resource, {**ctx, **req.context})
+    if args.guardrails:
+        scps = [gleipnir.FULL_AWS_ACCESS, *(scps or []), *gleipnir.load()]
+        rcps += gleipnir.load_rcps()
+    result = forseti.explain(req, identity=identity, resource=_policies(args.resource_policy), boundary=boundary,
+                             scps=scps, session=realm.read_json(Path(args.session)) if args.session else None, rcps=rcps)
+    if args.json:
+        realm.write_json(Path(args.json), result)
+    d = result["decision"]
+    say(f"{paint(req.action, '1')} on {req.resource}\n  by {req.principal}")
+    say(f"\n{paint('ALLOWED', '1;32') if d['allowed'] else paint('DENIED', '1;31')} ({d['effect']}): {d['reason']}\n")
+    for n, row in enumerate(result["layers"], start=1):
+        if not row["present"]:
+            say(paint(f"  {n} {row['title']:<26} not in play", "2"))
+            continue
+        bits = [f"{row['statements']} statement(s)"]
+        bits += [f"Deny: {x}" for x in row["denies"]] + [f"Allow: {x}" for x in row["allows"][:3]]
+        if not row["denies"] and not row["allows"]:
+            bits.append("nothing matches")
+        say(f"  {n} {row['title']:<26} " + " · ".join(bits))
+    if d["statement"]:
+        say(f"\nDeciding statement: {paint(d['statement'], '1')}")
+    return 0 if d["allowed"] else 1
+
+
+def cmd_rightsize(args) -> int:
+    from . import vidarr
+
+    if args.plan:
+        resources = from_plan(realm.read_json(Path(args.plan)))
+    else:
+        import boto3
+
+        session = boto3.Session(profile_name=args.profile) if args.profile else boto3.Session()
+        resources = huginn.inventory(lambda svc: session.client(svc))
+    events = muninn.load(args.trail)
+    res = vidarr.rightsize(resources, args.name, events)
+    say(f"Víðarr · {res['name']}: {res['calls']} allowed call(s) in the trail · "
+        f"{len(res['unused'])} of {len(res['granted'])} granted action pattern(s) never used")
+    for a in res["unused"]:
+        say(f"  unused  {a}")
+    say(f"  advice  {res['advice']}")
+    if res["legit_broken"]:
+        say(paint(f"  the minimal policy would break {len(res['legit_broken'])} call(s): {res['legit_broken'][:3]}", "1;31"))
+    else:
+        say(f"  proof   replayed all {res['calls']} call(s) against the minimal policy: 0 broken")
+    if res["paths_before"]:
+        say(f"  paths   {len(res['paths_before'])} critical/high attack path(s) from it → {len(res['paths_after'])} after the cut")
+    if res["policy"]:
+        say(json.dumps(res["policy"], indent=2))
+    if args.out:
+        realm.write_json(Path(args.out), res)
+    return 0
+
+
+def cmd_horn(args) -> int:
+    allowed = tuple(dict.fromkeys([*gjallarhorn.ALLOWED_PROVIDERS, *(a.lower() for a in args.allow_provider or [])]))
+    # pre-commit passes changed files: check each one's folder as a root module (nested folders once)
+    roots = sorted({(Path(f) if Path(f).is_dir() else Path(f).parent).resolve() for f in args.folders})
+    roots = [r for r in roots if not any(o != r and r.is_relative_to(o) for o in roots)]
+    label = lambda r: r.relative_to(Path.cwd()).as_posix() if r.is_relative_to(Path.cwd()) else r.name  # noqa: E731
+    result = gjallarhorn.merge([gjallarhorn.inspect(r, allowed, label(r)) for r in roots])
+    say(f"Gjallarhorn: {result['files']} Terraform file(s) · {len(result['hits'])} finding(s)"
+        f"{' · would REFUSE to plan' if result['blocked'] else ''}")
+    for f in gjallarhorn.findings(result):
+        say(leaks.scrub(f"  {sev(f['severity'])} {f['law']}  {f['file']}:{f['line']}  {f['message']}")[0])
+    return 1 if result["blocked"] else 0
+
+
+def cmd_drill(args) -> int:
+    from . import drill
+
+    result = drill.run()
+    score = f"{result['stopped']}/{result['ran']}"
+    say(f"Gjallarhorn drill: {paint(score, '1')} hostile pull requests stopped"
+        + (f" ({len(result['skipped'])} skipped here)" if result["skipped"] else ""))
+    for c in result["cases"]:
+        mark = paint("skip", "2") if c["skipped"] else paint("STOPPED", "1;32") if c["stopped"] else paint("THROUGH", "1;31")
+        say(f"  {mark:<18} {c['id']} {c['title']}  ·  {c['detail']}")
+    if args.out:
+        out = Path(args.out)
+        realm.write_json(out / "drill.json", result)
+        (out / "drill.md").write_text(drill.to_markdown(result), encoding="utf-8")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(drill.to_markdown(result))
+    through = result["ran"] - result["stopped"]
+    return 1 if through or (args.require_all and result["skipped"]) else 0
 
 
 def cmd_muninn(args) -> int:
@@ -113,6 +290,9 @@ def cmd_muninn(args) -> int:
             say(f"  {sev(a['severity'])} {a['detection']} {a['technique']:<10} {a['summary']}")
     if args.out:
         realm.write_json(Path(args.out), result)
+    if args.ocsf:
+        realm.write_json(Path(args.ocsf), muninn.to_ocsf(result["alerts"], __version__))
+        say(f"OCSF: {len(result['alerts'])} Detection Finding(s) → {args.ocsf}")
     return 1 if any(i["severity"] in ("critical", "high") for i in result["incidents"]) else 0
 
 
@@ -212,6 +392,9 @@ def cmd_ragnarok(args) -> int:
     home = realm.Home.at(args.home)
     say(paint("ᚱ Ragnarök: detonating every attack scenario against a fresh Asgard…", "1"))
     report = ragnarok.simulate(home)
+    from . import drill
+
+    report["drill"] = drill.run()  # the same scorecard shows the attacks on the gate itself
     files = ragnarok.write(report, Path(args.out) if args.out else home.reports)
     cur, base = report["current"]["summary"], report["baseline"]["summary"]
     n = cur["scenarios"]
@@ -224,6 +407,10 @@ def cmd_ragnarok(args) -> int:
                      ("detected before objective", "detected_before_objective")):
         say(f"  {label:<27} {paint(f'{cur[k]}/{n}', '1;32')}   (v3.0 controls: {base[k]}/{n})")
     say(f"  false positives {cur['false_positives']} · benign calls broken {cur['benign_broken']}/{cur['benign_events']}")
+    lp = report.get("least_privilege") or []
+    say(f"  Víðarr: {sum(x['prevented'] for x in lp)}/{len(lp)} attacks stopped by least privilege alone · "
+        f"{sum(len(x['legit_broken']) for x in lp)} legitimate calls broken")
+    say(f"  Gjallarhorn drill: {report['drill']['stopped']}/{report['drill']['ran']} hostile pull requests stopped")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(ragnarok.to_markdown(report))
@@ -277,11 +464,51 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--json", help="write the full report as JSON (use as --base for the next run)")
     g.add_argument("--base", help="report JSON of the base branch: show and block on only what this change adds")
     g.add_argument("--comment", help="write a pull-request comment (markdown) here")
+    g.add_argument("--allow-provider", action="append", metavar="NAMESPACE/NAME",
+                   help="also allow this provider (e.g. hashicorp/http); repeatable")
     g.set_defaults(fn=cmd_gate)
+
+    w = sub.add_parser("why", help="Forseti: explain an allow or a deny, layer by layer, and name the deciding statement")
+    w.add_argument("action", nargs="?", help="e.g. s3:GetObject")
+    w.add_argument("resource", nargs="?", help="resource ARN (default *)")
+    w.add_argument("--principal", help="caller ARN (or an IAM user/role name with --plan)")
+    w.add_argument("--event", help="a CloudTrail record (JSON): explain that call")
+    w.add_argument("--plan", help="take the principal's identity policies and boundary from a terraform show -json plan")
+    w.add_argument("--identity", action="append", help="identity policy file or folder; repeatable")
+    w.add_argument("--boundary", help="permissions boundary policy file")
+    w.add_argument("--session", help="session policy file")
+    w.add_argument("--resource-policy", action="append", help="resource policy (bucket policy, trust policy, ...)")
+    w.add_argument("--scp", action="append", help="SCP file or folder; repeatable (include FullAWSAccess yourself)")
+    w.add_argument("--rcp", action="append", help="RCP file or folder; repeatable")
+    w.add_argument("--guardrails", action="store_true", help="add Gleipnir's SCPs and RCP (and FullAWSAccess)")
+    w.add_argument("--context", action="append", metavar="KEY=VALUE", help="condition key, e.g. aws:SourceIp=10.0.0.1 (region, account, org default to Asgard)")
+    w.add_argument("--json", help="write the explanation as JSON here")
+    w.set_defaults(fn=cmd_why)
+
+    rs = sub.add_parser("rightsize", help="Víðarr: the minimal policy an identity needs, proved against its real calls")
+    rs.add_argument("name", help="IAM user or role name")
+    rs.add_argument("--trail", nargs="+", required=True, help="CloudTrail files (.json / .json.gz / .jsonl)")
+    src = rs.add_mutually_exclusive_group(required=True)
+    src.add_argument("--plan", help="current policies from a terraform show -json plan")
+    src.add_argument("--live", action="store_true", help="current policies from the AWS account (read-only)")
+    rs.add_argument("--profile", help="AWS profile for --live")
+    rs.add_argument("--out", help="write the result as JSON here")
+    rs.set_defaults(fn=cmd_rightsize)
+
+    hn = sub.add_parser("gjallarhorn", help="the gate's pre-plan check alone: no Terraform needed (pre-commit)")
+    hn.add_argument("folders", nargs="+", help="Terraform folders, or changed .tf files (pre-commit)")
+    hn.add_argument("--allow-provider", action="append", metavar="NAMESPACE/NAME", help="also allow this provider")
+    hn.set_defaults(fn=cmd_horn)
+
+    d = sub.add_parser("drill", help="Gjallarhorn drill: run hostile pull requests against the gate itself")
+    d.add_argument("--out", help="write drill.json and drill.md here")
+    d.add_argument("--require-all", action="store_true", help="also fail if any case had to be skipped (CI)")
+    d.set_defaults(fn=cmd_drill)
 
     m = sub.add_parser("muninn", help="Muninn: detect threats in CloudTrail files")
     m.add_argument("files", nargs="+", help="CloudTrail .json / .json.gz / .jsonl files")
     m.add_argument("--out", help="write alerts and incidents as JSON here")
+    m.add_argument("--ocsf", help="write the alerts as OCSF Detection Findings (class 2004) here")
     m.set_defaults(fn=cmd_muninn)
 
     h = sub.add_parser("huginn", help="Huginn: read-only posture scan of a real AWS account")

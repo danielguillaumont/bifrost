@@ -28,7 +28,7 @@ from pathlib import Path
 
 from botocore.exceptions import ClientError
 
-from . import freyr, frigg, gleipnir, huginn, muninn, realm, terraform
+from . import freyr, frigg, gleipnir, huginn, muninn, realm, terraform, vidarr
 from .emulator import Yggdrasil
 
 VAULT = realm.VAULT_BUCKET
@@ -438,6 +438,28 @@ def techniques(scored: dict) -> list[dict]:
     return sorted(rows.values(), key=lambda r: (order.index(r["tactic"]) if r["tactic"] in order else 99, r["technique"]))
 
 
+def least_privilege(run: dict) -> list[dict]:
+    """Víðarr on every foothold: trim it to its legitimate use (the benign half of the labelled trail),
+    then ask whether that cut alone would have stopped the attack before its objective."""
+    attack_ids = {eid for sc in run["scenarios"] for st in sc["steps"] for eid in st["events"]}
+    legit = [e for e in run["events"] if e["eventID"] not in attack_ids]
+    by_id = {e["eventID"]: e for e in run["events"]}
+    out = []
+    for sc, ran in zip(SCENARIOS, run["scenarios"], strict=True):
+        steps = ran["steps"]
+        last = next((i for i, st in enumerate(steps) if st["objective"]), len(steps) - 1)
+        mine = [by_id[eid] for st in steps for eid in st["events"] if eid in by_id]
+        try:
+            res = vidarr.rightsize(run["inventory"], sc.foothold, legit, mine)
+        except KeyError:
+            continue
+        stopped = {b["event"] for b in res["attack_calls_blocked"]}
+        res["prevented"] = any(eid in stopped for st in steps[:last + 1] for eid in st["events"])
+        res["scenario"] = sc.id
+        out.append(res)
+    return out
+
+
 def evaluate(run: dict) -> dict:
     sets = control_sets()
     scored = {k: score(run, c) for k, c in sets.items()}
@@ -450,6 +472,7 @@ def evaluate(run: dict) -> dict:
         "current": scored["v4"],
         "techniques": techniques(scored["v4"]),
         "techniques_baseline": techniques(scored["v3"]),
+        "least_privilege": least_privilege(run),
     }
 
 
@@ -547,6 +570,19 @@ def to_markdown(report: dict) -> str:
         lines.append(f"| {t['tactic']} | {t['technique']} | {t['uses']} | {t['blocked']} | {t['detected']} |")
     if cur["false_positives"]:
         lines += ["", "## False positives", ""] + [f"- {a['detection']} {a['title']}: {a['summary']}" for a in cur["false_positives"]]
+    if report.get("least_privilege"):
+        lines += ["", "## Least privilege (Víðarr)", "",
+                  "Each foothold trimmed to what it used in the benign half of the trail, proved by replay.", "",
+                  "| | Identity | Legit calls | Unused | Minimal policy | Legit broken | Attack paths | Stops the attack |",
+                  "|---|---|---:|---:|---|---:|---:|---|"]
+        for x in report["least_privilege"]:
+            cut = ", ".join(a for s in x["policy"]["Statement"] for a in s["Action"]) if x["policy"] else "disable it"
+            lines.append(f"| {x['scenario']} | `{x['name']}` | {x['calls']} | {len(x['unused'])}/{len(x['granted'])} | {cut} | "
+                         f"{len(x['legit_broken'])} | {len(x['paths_before'])} → {len(x['paths_after'])} | {_mark(x['prevented'])} |")
+    if report.get("drill"):
+        from . import drill
+
+        lines += ["", drill.to_markdown(report["drill"]).replace("## ", "## ", 1)]
     return "\n".join(lines) + "\n"
 
 

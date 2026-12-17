@@ -60,6 +60,33 @@ flowchart LR
 | Information disclosure | Code flaws in the tool itself | CodeQL (`security-extended`) for Python and the workflows; ruff | `codeql.yml` |
 | Elevation of privilege | Container escape or abuse | Non-root user (uid 10001), slim base image | Smoke test in CI |
 
+## The gate under attack
+
+Heimdall plans Terraform from pull requests. `terraform plan` is not read-only: providers are programs, and data sources, `file()` and module downloads run during it. Anyone who can open a pull request against a repo that uses the gate is therefore an attacker of the gate. Gjallarhorn is the answer; the `bifrost drill` proves every row below on every CI run.
+
+| STRIDE | Threat | Control | Proven by |
+|---|---|---|---|
+| Elevation of privilege | `data "external"` runs a program, or a malicious provider is installed | GJ-01 provider allow-list before plan; Terraform CLI config that can only install the allow-listed providers | Drill D01, D08, D15 |
+| Information disclosure | `data "http"` sends what plan can read to the attacker | GJ-01 | Drill D02 |
+| Information disclosure | `file()` reads the checkout token from `.git/config`, `/proc/self/environ` or `../` | GJ-02 file reads stay inside the module (computed paths only in the `fileset` idiom); the Action removes the checkout's extraheader before plan | Drill D03 to D06 |
+| Information disclosure | The plan's environment holds the runner's secrets | Allow-listed environment, a sandbox HOME, empty AWS config files, instance metadata disabled | Drill D16 |
+| Tampering | Traffic redirected through `endpoints`, a proxy or a credentials file in a child module | GJ-03 (the gate's own override replaces the root module's endpoints) | Drill D10, D11, D14 |
+| Tampering | An override file or a symlink swaps what the review saw for something else | GJ-04 override files, GJ-07 symlinks; the workspace copy never follows links | Drill D12, D13 |
+| Tampering | A payload in a downloaded module | The gate re-inspects `.terraform/modules` after `init`, before `plan` | Drill D09 |
+| Spoofing | A forged "PASSED" verdict: Markdown, HTML or a link injected through a resource name | Every value is escaped before it reaches the comment; the sticky comment is only edited when the bot wrote it | Drill D17, D18 |
+| Information disclosure | A secret echoed into the comment, SARIF or step summary | Every output is scrubbed with no opt-out, before Markdown escaping | Drill D19, D20 |
+
+## The repository and the release
+
+| STRIDE | Threat | Control | Proven by |
+|---|---|---|---|
+| Tampering | A tag such as `v5` is moved to a malicious commit (as happened to `trivy-action` and `tj-actions/changed-files`) | Users pin the Action to a commit SHA (README and SECURITY.md say so); a tag ruleset on `v*` and immutable releases stop the move at the source | README; repository settings |
+| Information disclosure | `actions/checkout` leaves the token in `.git/config` for later steps | `persist-credentials: false` on every checkout | zizmor in CI |
+| Elevation of privilege | Workflow injection or an over-scoped token | Top-level `permissions: {}`, jobs ask for what they need; no `pull_request_target`; no expressions inside `run:` | zizmor (medium and above) in CI |
+| Tampering | A freshly published malicious dependency version | Dependabot cooldown of 7 days on every ecosystem | `.github/dependabot.yml` |
+| Spoofing | A change merged without the owner's review | CODEOWNERS on the gate, workflows and guardrails, enforced by a `main` ruleset that requires code-owner review and passing checks | `.github/CODEOWNERS`; repository settings |
+| Repudiation | A vulnerability reported in public | GitHub private vulnerability reporting and a disclosure window | `SECURITY.md` |
+
 ## Accepted risks and gaps
 
 | Risk | Why accepted | What would close it |
@@ -68,6 +95,9 @@ flowchart LR
 | Humans still have IAM users | The scenario needs one; it is the root cause in the postmortem | IAM Identity Center |
 | The emulator is not AWS | IAM, trails and SCP effects are modelled, not native | The Terraform deploys to a real sandbox account unchanged |
 | Forseti doesn't model ABAC on resource tags or VPC endpoint policies | Not used for decisions in Asgard | Extend the engine before relying on it for those |
+| Gjallarhorn is a static check of HCL text | An HCL parser would see what the text hides; the CLI config, the clean environment and the module re-check are there for what slips past | Run the gate's plan in a throwaway container with no network but the provider mirror |
+| A provider on the allow-list could have a bug that reads files | It is HashiCorp's AWS provider; the plan still runs with no secrets in its environment | Plan with no network beyond the emulator |
+| Víðarr's cut is only as good as the trail window | An action used once a quarter looks unused in a week of logs | Rightsize from 90 days of CloudTrail, and keep the cut behind the gate's review |
 | A person who legitimately holds a role's trust can still use it from inside the network | Nothing distinguishes misuse by an insider on the VPN from use | MUN-15 flags workload roles assumed by people; session tags and IAM Identity Center would attribute it |
 | Ragnarök's scenarios are written by the detection author | An in-house purple team's bias | Add scenarios from incidents, threat intel and an outside red team |
 | Break-glass (Odin) can do anything | By design, exempted in every SCP, reported as an exception | Hardware MFA, a two-person rule, alerting on every use |
