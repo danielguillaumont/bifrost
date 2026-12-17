@@ -267,7 +267,7 @@ def run(home: realm.Home) -> dict:
         scps = gleipnir.load()
         attacker_ips = {ip for ip in inc["source_ips"] if not realm.is_internal(ip)}
         proof = gleipnir.replay(list(y.ratatoskr.recorder.events), scps, set(inc["access_keys"]), attacker_ips, inc["alerts"])
-        guarded = frigg.Graph(live_before, scps=scps).analyze()
+        guarded = frigg.Graph(live_before, scps=scps, rcps=gleipnir.load_rcps()).analyze()
         proof["paths_open_without"] = len(paths_before["findings"])
         proof["paths_open_with"] = len(guarded["findings"])
         save("gleipnir.json", proof)

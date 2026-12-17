@@ -341,7 +341,7 @@ The PR opens a new path from <b>any repository on GitHub</b> to admin:</p>
 
 <h2>Act 9 · Gleipnir, proven before rollout <small>the real trail replayed through {len(g['guardrails'])} SCPs · {g['attack_calls'] + g['legit_calls']} calls</small></h2>
 <table><tr><th>Guardrail (SCP)</th><th>Size</th><th>Attack calls blocked</th><th>Legit calls broken</th><th>First thing it stops</th></tr>{guard_rows}</table>
-<p class="note">All five together: <b class="okc">{g['attack_blocked']}/{g['attack_calls']}</b> attack calls denied
+<p class="note">All of them together: <b class="okc">{g['attack_blocked']}/{g['attack_calls']}</b> attack calls denied
 (let through: {escape(', '.join(g['attack_let_through']) or 'nothing')}, which no policy can deny) and
 <b class="okc">{g['legit_broken']}/{g['legit_calls']}</b> legitimate calls broken. Frigg with the guardrails: {g['paths_open_with']} of
 {g['paths_open_without']} dangerous paths still open.</p>
@@ -362,3 +362,118 @@ The PR opens a new path from <b>any repository on GitHub</b> to admin:</p>
 (postmortem.md, compliance.md, SARIF, JSON) · <a style="color:var(--accent)" href="https://github.com/danielguillaumont/bifrost">source</a></footer>
 </main></body></html>
 """
+
+
+# --------------------------------------------------------------------------
+# Ragnarök scorecard (bifrost ragnarok)
+# --------------------------------------------------------------------------
+SCORE_CSS = """
+.chain{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin:6px 0 14px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;min-width:150px;flex:1}
+.step b{display:block;color:var(--accent);font:12px ui-monospace,Consolas,monospace}.step span{display:block;margin:2px 0 6px}
+.step.goal{border-color:var(--gold)}.step.goal b::after{content:" · objective";color:var(--gold);font-family:system-ui}
+.step .tag,.tag{display:inline-block;font-size:10.5px;border-radius:99px;padding:1px 7px;margin:2px 3px 0 0;background:var(--panel2);color:var(--dim)}
+.tag.blk{background:#123524;color:var(--ok)}.tag.det{background:#132c4d;color:var(--low)}.tag.new{background:#45350f;color:var(--gold)}
+.vs{color:var(--dim);font-size:12px}
+.kpi small{display:block;color:var(--dim);font-size:12px}
+"""
+
+
+def _ratio(n: int, d: int) -> str:
+    return f"{n}/{d}"
+
+
+def scorecard(report: dict) -> str:
+    cur, base = report["current"], report["baseline"]
+    cs, bs = cur["summary"], base["summary"]
+    n = cs["scenarios"]
+
+    def kpi(title, now, before, good, hint=""):
+        cls = "good" if good else "bad"
+        return (f'<div class="kpi {cls}"><span>{title}</span><b>{now}</b><small>v3.0 controls: {before}{hint}</small></div>')
+
+    kpis = "".join([
+        kpi("Predicted by Frigg", _ratio(cs["predicted"], n), _ratio(bs["predicted"], n), cs["predicted"] >= bs["predicted"]),
+        kpi("Prevented by Gleipnir", _ratio(cs["prevented"], n), _ratio(bs["prevented"], n), cs["prevented"] == n),
+        kpi("Detected by Muninn", _ratio(cs["detected"], n), _ratio(bs["detected"], n), cs["detected"] == n),
+        kpi("Detected before the objective", _ratio(cs["detected_before_objective"], n), _ratio(bs["detected_before_objective"], n),
+            cs["detected_before_objective"] == n),
+        kpi("Attack steps detected", _ratio(cs["steps_detected"], cs["steps"]), _ratio(bs["steps_detected"], bs["steps"]), True),
+        kpi("Paged in real time", _ratio(cs["paged"], n), _ratio(bs["paged"], n), True),
+        kpi("False-positive alerts", str(cs["false_positives"]), str(bs["false_positives"]), cs["false_positives"] == 0,
+            f" · {cs['alerts']} alerts in all"),
+        kpi("Benign calls broken", _ratio(cs["benign_broken"], cs["benign_events"]), _ratio(bs["benign_broken"], bs["benign_events"]),
+            cs["benign_broken"] == 0),
+    ])
+
+    def yes(ok: bool, text: str) -> str:
+        return f'<span class="{"okc" if ok else "badc"}">{"✔" if ok else "✘"}</span> {escape(text)}'
+
+    rows, chains = [], []
+    for b, c in zip(base["scenarios"], cur["scenarios"], strict=True):
+        pv = c["predict"]["verdict"]
+        def layers(s):
+            p = s["predict"]["verdict"]
+            return [
+                (p == "flagged", p),
+                (s["prevented"], f"step {s['prevented_at']} · {', '.join(s['prevented_by'])}" if s["prevented"] else "no"),
+                (s["detected"], (f"step {s['detected_at']} · {', '.join(s['detected_by'])}" if s["detected"] else "no")
+                 + (" · paged" if s["paged"] else "")),
+            ]
+        cells = [f"{yes(*now)}<br><span class='vs'>v3.0: {'✔' if old[0] else '✘'} {escape(old[1])}</span>"
+                 for now, old in zip(layers(c), layers(b), strict=True)]
+        rows.append(f"<tr><td><b>{c['id']}</b></td><td><b>{escape(c['name'])}</b><br><span class='dim'>foothold "
+                    f"<code>{escape(c['foothold'])}</code> → <code>{escape(c['objective'])}</code></span></td>"
+                    + "".join(f"<td>{x}</td>" for x in cells) + "</tr>")
+        steps = []
+        for sb, sc in zip(b["steps"], c["steps"], strict=True):
+            tags = "".join(f'<span class="tag blk">⛔ {escape(g)}{" · new" if g not in sb["blocked_by"] else ""}</span>' for g in sc["blocked_by"])
+            tags += "".join(f'<span class="tag det">👁 {escape(d)}{" · new" if d not in sb["detected_by"] else ""}</span>'
+                            for d in sc["detected_by"])
+            steps.append(f'<div class="step{" goal" if sc["objective"] else ""}"><b>{escape(sc["technique"])}</b>'
+                         f'<span>{escape(sc["what"])}</span>{tags or "<span class=tag>unseen, unblocked</span>"}</div>')
+        flagged = f' · Frigg: <code>{escape(c["predict"]["path"])}</code>' if c["predict"]["path"] else ""
+        chains.append(f"<h3>{c['id']} · {escape(c['name'])} <small class='dim'>from <code>{escape(c['source_ip'])}</code>"
+                      f"{flagged} ({escape(pv)})</small></h3><p class='dim'>{escape(c['story'])}</p>"
+                      f"<div class='chain'>{''.join(steps)}</div>")
+
+    tech = []
+    old = {t["technique"]: t for t in report.get("techniques_baseline", [])}
+    for t in report["techniques"]:
+        o = old.get(t["technique"], {"blocked": 0, "detected": 0})
+        tech.append(f"<tr><td>{escape(t['tactic'])}</td><td><code>{escape(t['technique'])}</code></td><td>{t['uses']}</td>"
+                    f"<td>{t['blocked']} <span class='dim'>(v3.0: {o['blocked']})</span></td>"
+                    f"<td>{t['detected']} <span class='dim'>(v3.0: {o['detected']})</span></td></tr>")
+    fps = "".join(f"<li><code>{escape(a['detection'])}</code> {escape(a['summary'])}</li>" for a in cur["false_positives"])
+    inv, binv = cur["inventory"], base["inventory"]
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ragnarök · Bifröst control validation</title><style>{CSS}{SCORE_CSS}</style></head><body><main>
+<h1><span class="rune">ᚱ</span> Ragnarök <span class="dim" style="font-weight:400">· control validation scorecard</span></h1>
+<p class="sub">{n} attack scenarios detonated against a fresh Asgard, between benign traffic: {report['trail_events']} CloudTrail
+records, each labelled attack or benign by its source. Every layer is scored on the same trail twice: with the controls
+that shipped in v3.0 ({binv['detections']} detections, {binv['scps']} SCPs) and with today's ({inv['detections']} detections,
+{inv['scps']} SCPs, {inv['rcps']} RCP). Generated {escape(report['generated'][:19].replace('T', ' '))} UTC by <code>bifrost ragnarok</code>.</p>
+<div class="kpis">{kpis}</div>
+
+<h2>Scenarios <small>current controls, with the v3.0 result on the same trail underneath</small></h2>
+<table><tr><th></th><th>Scenario</th><th>Predict · Frigg</th><th>Prevent · Gleipnir SCP replay</th><th>Detect · Muninn</th></tr>
+{''.join(rows)}</table>
+
+<h2>Kill chains <small>⛔ guardrail that denies the step · 👁 detection that fires on it · “new” = not in v3.0</small></h2>
+{''.join(chains)}
+
+<h2>ATT&amp;CK technique coverage <small>steps blocked / detected per technique</small></h2>
+<table><tr><th>Tactic</th><th>Technique</th><th>Uses</th><th>Blocked</th><th>Detected</th></tr>{''.join(tech)}</table>
+{f'<h2>False positives</h2><ul>{fps}</ul>' if fps else '<p class="note">0 false positives: no alert touched a benign record (pipeline re-applies, the app, the scanner, engineers on the VPN).</p>'}
+
+<h2>How it is scored</h2>
+<p class="dim"><b>Predict</b>: Frigg's attack-path analysis of the live account (taken after the weaknesses are planted, before any attack)
+has a critical/high path from the scenario's foothold to its objective (“exposure”: the foothold can reach it directly, no escalation).
+<b>Prevent</b>: every attack record is replayed through the SCPs; the scenario counts as prevented if a step at or before the objective is denied.
+<b>Detect</b>: Muninn runs over the whole trail; an alert counts for every step whose records it contains.
+<b>Precision</b>: an alert with no attack record is a false positive, and every benign call must still be allowed.
+CI fails if any scenario the v3.0 controls caught stops being caught, or if precision drops.</p>
+<footer>Bifröst · <code>bifrost ragnarok</code> · <a style="color:var(--accent)" href="ragnarok.json">raw JSON</a> ·
+<a style="color:var(--accent)" href="ragnarok.md">Markdown</a></footer>
+</main></body></html>"""

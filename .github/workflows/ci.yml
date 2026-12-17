@@ -77,6 +77,27 @@ jobs:
     permissions:
       contents: read
       security-events: write # upload SARIF to GitHub code scanning
+      pull-requests: write # the sticky PR comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The same action anyone can use: `uses: danielguillaumont/bifrost@main` (see action.yml)
+      - name: Plan terraform/asgard, gate what this change adds (laws + attack paths), comment on the PR
+        uses: ./
+        with:
+          path: terraform/asgard
+          fail-on: high
+          terraform-version: ${{ env.TERRAFORM_VERSION }}
+      - name: Findings → PR annotations (code scanning)
+        if: always() && hashFiles('heimdall.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: heimdall.sarif
+          category: heimdall
+
+  ragnarok:
+    name: Ragnarök control validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -88,14 +109,16 @@ jobs:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
       - run: pip install .
-      - name: Plan terraform/asgard, scan it with Tyr's laws and Frigg's attack paths
-        run: bifrost gate terraform/asgard --sarif heimdall.sarif --fail-on high
-      - name: Findings → PR annotations (code scanning)
-        if: always() && hashFiles('heimdall.sarif') != ''
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      - name: Detonate every scenario; fail if coverage regresses or precision drops
+        run: >-
+          bifrost ragnarok --out ragnarok
+          --min-prevented 6 --min-detected 6 --max-false-positives 0 --max-benign-broken 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          sarif_file: heimdall.sarif
-          category: heimdall
+          name: ragnarok-scorecard
+          path: ragnarok/
+          retention-days: 30
 
   supply-chain:
     name: Image scan, SBOM, provenance

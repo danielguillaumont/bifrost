@@ -31,12 +31,16 @@ jobs:
         env:
           NO_COLOR: "1"
         run: bifrost saga
+      - name: Run Ragnarök (the control-validation scorecard is published too)
+        env:
+          NO_COLOR: "1"
+        run: bifrost ragnarok
       - name: Assemble the site
         run: |
           mkdir -p _site/reports
           cp -r site/. _site/
           cp runtime/reports/index.html _site/dashboard.html
-          cp runtime/reports/*.md runtime/reports/*.json runtime/reports/*.sarif _site/reports/
+          cp runtime/reports/*.md runtime/reports/*.json runtime/reports/*.sarif runtime/reports/ragnarok.html _site/reports/
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

@@ -22,6 +22,7 @@ import json
 from pathlib import Path
 
 from . import forseti, realm
+from .muninn import INSTANCE_SESSION
 
 FULL_AWS_ACCESS = ("FullAWSAccess", {"Version": "2012-10-17",
                                      "Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]})
@@ -33,11 +34,17 @@ ACTION_ALIASES = {
     "s3:ListObjects": "s3:ListBucket", "s3:ListObjectsV2": "s3:ListBucket", "s3:HeadBucket": "s3:ListBucket",
     "s3:ListBuckets": "s3:ListAllMyBuckets", "s3:HeadObject": "s3:GetObject",
     "s3:ListObjectVersions": "s3:ListBucketVersions", "s3:DeleteObjects": "s3:DeleteObject",
+    "s3:DeleteBucketPublicAccessBlock": "s3:PutBucketPublicAccessBlock",
 }
 
 
-def folder() -> Path:
-    return realm.repo_root() / "terraform" / "gleipnir" / "scp"
+def folder(kind: str = "scp") -> Path:
+    return realm.repo_root() / "terraform" / "gleipnir" / kind
+
+
+def load_rcps(path: Path | None = None) -> list[tuple[str, dict]]:
+    """[(name, RCP document)]: the resource-side guardrails."""
+    return load(path or folder("rcp"))
 
 
 def load(path: Path | None = None) -> list[tuple[str, dict]]:
@@ -71,6 +78,9 @@ def to_request(e: dict) -> forseti.Request | None:
         resource = f"arn:aws:s3:::{p['bucketName']}" + (f"/{p['key']}" if p.get("key") else "")
     elif service == "iam" and p.get("userName"):
         resource = f"arn:aws:iam::{realm.ACCOUNT_ID}:user/{p['userName']}"
+    elif service == "events" and (p.get("resourceARN") or p.get("name") or p.get("rule")):
+        resource = p.get("resourceARN") or \
+            f"arn:aws:events:{e.get('awsRegion', realm.REGION)}:{realm.ACCOUNT_ID}:rule/{p.get('name') or p.get('rule')}"
     else:
         resource = "*"
     principal_arn = ((ident.get("sessionContext") or {}).get("sessionIssuer") or {}).get("arn") or ident["arn"]
@@ -81,12 +91,24 @@ def to_request(e: dict) -> forseti.Request | None:
         "aws:CurrentTime": e.get("eventTime"),
         "aws:ViaAWSService": "false",
         "aws:SecureTransport": "true",
+        "aws:PrincipalIsAWSService": "false",
+        "aws:ResourceOrgID": realm.ORG_ID,
     }
+    if ctx["aws:PrincipalAccount"] == realm.ACCOUNT_ID:
+        ctx["aws:PrincipalOrgID"] = realm.ORG_ID
     try:
-        ipaddress.ip_address(e.get("sourceIPAddress", ""))
+        ip = ipaddress.ip_address(e.get("sourceIPAddress", ""))
         ctx["aws:SourceIp"] = e["sourceIPAddress"]
+        if service in realm.GATEWAY_ENDPOINT_SERVICES and ip in ipaddress.ip_network(realm.VPC_CIDR):
+            ctx["aws:SourceVpc"] = realm.VPC_ID          # reached S3 through the VPC's gateway endpoint
+            ctx["aws:VpcSourceIp"] = e["sourceIPAddress"]
     except ValueError:
         pass
+    session = ident["arn"].rsplit("/", 1)[-1]
+    if kind == "AssumedRole" and INSTANCE_SESSION.match(session):
+        # EC2 adds these to every request signed with an instance role's credentials
+        ctx["ec2:SourceInstanceARN"] = f"arn:aws:ec2:{ctx['aws:RequestedRegion']}:{ctx['aws:PrincipalAccount']}:instance/{session}"
+        ctx["aws:ec2InstanceSourceVPC"] = realm.VPC_ID
     return forseti.Request(ident["arn"], action, resource, ctx)
 
 

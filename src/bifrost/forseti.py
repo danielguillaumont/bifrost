@@ -376,16 +376,20 @@ def _named(docs, name: str) -> list[tuple[str, dict]]:
     return out
 
 
-def evaluate(req: Request, identity=(), resource=(), boundary=None, scps=None, session=None) -> Decision:
+def evaluate(req: Request, identity=(), resource=(), boundary=None, scps=None, session=None, rcps=()) -> Decision:
     """Decide one request. Each policy argument is a list of documents, or of
     (label, document) pairs so the Decision can say which policy decided.
-    scps=None means "not in an organization" (no SCP layer at all)."""
+    scps=None means "not in an organization" (no SCP layer at all).
+    rcps: resource control policies, the resource-side ceiling. AWS keeps the
+    default RCPFullAWSAccess attached, so only their explicit Denies matter, and
+    unlike SCPs they also bind callers from outside the organization."""
     action = req.action.lower()
     if action in UNDENIABLE:
         return Decision(True, "Allow", f"{req.action} needs no permission and cannot be denied")
 
     ctx = _context(req)
     layers = {
+        "rcp": _named(rcps, "rcp"),
         "scp": _named(scps, "scp") if scps is not None else [],
         "resource": _named(resource, "resource-policy"),
         # a boundary / session policy is ONE document (a dict, JSON, or a list of statements)
@@ -402,9 +406,14 @@ def evaluate(req: Request, identity=(), resource=(), boundary=None, scps=None, s
             if st.get("Effect") == "Deny":
                 return Decision(False, "ExplicitDeny", f"explicit Deny in {_label(label, st)}", _label(label, st))
             hits[layer].append((label, st, how))
+    # (rcp: RCPFullAWSAccess is always attached, so a missing Allow never denies)
 
     if scps is not None and not hits["scp"]:
         return Decision(False, "ImplicitDeny", "no SCP allows it (organization guardrail)")
+
+    if action.startswith("sts:assumerole") and layers["resource"] and not hits["resource"]:
+        # a role's trust policy is mandatory: an identity policy alone never lets you in
+        return Decision(False, "ImplicitDeny", "the role's trust policy doesn't trust the caller")
 
     for label, st, how in hits["resource"]:
         if how in ("direct", "any"):

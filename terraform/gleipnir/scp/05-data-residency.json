@@ -9,6 +9,7 @@
         "sts:*",
         "organizations:*",
         "account:*",
+        "events:*",
         "budgets:*",
         "ce:*",
         "cloudfront:*",
@@ -26,7 +27,26 @@
       ],
       "Resource": "*",
       "Condition": {
-        "StringNotEquals": { "aws:RequestedRegion": ["ca-central-1", "ca-west-1"] }
+        "StringNotEquals": {
+          "aws:RequestedRegion": [
+            "ca-central-1",
+            "ca-west-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "EventBridgeOnlyForwardsIamEventsHome",
+      "Effect": "Deny",
+      "Action": "events:*",
+      "NotResource": "arn:aws:events:us-east-1:*:rule/muninn-iam-forward-*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": [
+            "ca-central-1",
+            "ca-west-1"
+          ]
+        }
       }
     }
   ]

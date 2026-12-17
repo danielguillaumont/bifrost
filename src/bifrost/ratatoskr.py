@@ -118,6 +118,16 @@ def describe_request(method: str, path: str, headers, body: bytes) -> dict:
             params["versionId"] = query["versionId"]
         if headers.get("x-amz-copy-source"):
             params["x-amz-copy-source"] = unquote(headers["x-amz-copy-source"])
+        if headers.get("x-amz-acl"):
+            params["x-amz-acl"] = headers["x-amz-acl"]
+        if name == "PutBucketPolicy" and body:
+            try:
+                params["bucketPolicy"] = json.loads(body)
+            except ValueError:
+                pass
+        elif name == "PutBucketPublicAccessBlock" and body:
+            params["PublicAccessBlockConfiguration"] = {
+                k.decode(): v == b"true" for k, v in re.findall(rb"<(\w+)>(true|false)</\1>", body)}
     elif headers.get("X-Amz-Target"):
         # JSON protocol (KMS, CloudTrail): "TrentService.CreateKey"
         name = headers["X-Amz-Target"].rsplit(".", 1)[-1]

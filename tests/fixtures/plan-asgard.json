@@ -115,6 +115,42 @@
      }
     },
     {
+     "address": "aws_cloudwatch_event_rule.iam_forward",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_rule",
+     "name": "iam_forward",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "description": "IAM events for Muninn's real-time rules (IAM only delivers to us-east-1)",
+      "event_bus_name": "default",
+      "event_pattern": "{\"detail\":{\"eventName\":[\"PutUserPolicy\",\"PutRolePolicy\",\"AttachUserPolicy\",\"AttachRolePolicy\",\"UpdateAssumeRolePolicy\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.iam\"]}",
+      "force_destroy": false,
+      "is_enabled": null,
+      "name": "muninn-iam-forward-to-ca-central-1",
+      "region": "us-east-1",
+      "role_arn": null,
+      "schedule_expression": null,
+      "state": null,
+      "tags": null,
+      "tags_all": {
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "tags_all": {}
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "name": null,
+      "region": null
+     }
+    },
+    {
      "address": "aws_cloudwatch_event_rule.muninn[\"mun-03-admin-granted\"]",
      "mode": "managed",
      "type": "aws_cloudwatch_event_rule",
@@ -276,6 +312,180 @@
       "account_id": null,
       "name": null,
       "region": null
+     }
+    },
+    {
+     "address": "aws_cloudwatch_event_rule.muninn[\"mun-11-bucket-exposed\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_rule",
+     "name": "muninn",
+     "index": "mun-11-bucket-exposed",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "description": "MUN-11 Bucket exposed outside the account (T1537)",
+      "event_bus_name": "default",
+      "event_pattern": "{\"detail\":{\"eventName\":[\"PutBucketPolicy\",\"PutBucketAcl\",\"PutBucketPublicAccessBlock\",\"DeleteBucketPublicAccessBlock\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.s3\"]}",
+      "force_destroy": false,
+      "is_enabled": null,
+      "name": "muninn-mun-11-bucket-exposed",
+      "region": "ca-central-1",
+      "role_arn": null,
+      "schedule_expression": null,
+      "state": null,
+      "tags": {
+       "Name": "muninn-mun-11-bucket-exposed"
+      },
+      "tags_all": {
+       "Name": "muninn-mun-11-bucket-exposed",
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "tags": {},
+      "tags_all": {}
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "name": null,
+      "region": null
+     }
+    },
+    {
+     "address": "aws_cloudwatch_event_rule.muninn[\"mun-12-trust-changed\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_rule",
+     "name": "muninn",
+     "index": "mun-12-trust-changed",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "description": "MUN-12 Role trust policy changed outside the pipeline (T1098)",
+      "event_bus_name": "default",
+      "event_pattern": "{\"detail\":{\"eventName\":[\"UpdateAssumeRolePolicy\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.iam\"]}",
+      "force_destroy": false,
+      "is_enabled": null,
+      "name": "muninn-mun-12-trust-changed",
+      "region": "ca-central-1",
+      "role_arn": null,
+      "schedule_expression": null,
+      "state": null,
+      "tags": {
+       "Name": "muninn-mun-12-trust-changed"
+      },
+      "tags_all": {
+       "Name": "muninn-mun-12-trust-changed",
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "tags": {},
+      "tags_all": {}
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "name": null,
+      "region": null
+     }
+    },
+    {
+     "address": "aws_cloudwatch_event_rule.muninn[\"mun-13-alerting-tampered\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_rule",
+     "name": "muninn",
+     "index": "mun-13-alerting-tampered",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "description": "MUN-13 Security alerting disabled or rerouted (T1562.001)",
+      "event_bus_name": "default",
+      "event_pattern": "{\"detail\":{\"eventName\":[\"DisableRule\",\"DeleteRule\",\"RemoveTargets\",\"PutRule\",\"DeleteTopic\",\"Unsubscribe\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.events\",\"aws.sns\"]}",
+      "force_destroy": false,
+      "is_enabled": null,
+      "name": "muninn-mun-13-alerting-tampered",
+      "region": "ca-central-1",
+      "role_arn": null,
+      "schedule_expression": null,
+      "state": null,
+      "tags": {
+       "Name": "muninn-mun-13-alerting-tampered"
+      },
+      "tags_all": {
+       "Name": "muninn-mun-13-alerting-tampered",
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "tags": {},
+      "tags_all": {}
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "name": null,
+      "region": null
+     }
+    },
+    {
+     "address": "aws_cloudwatch_event_target.iam_forward",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_target",
+     "name": "iam_forward",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "appsync_target": [],
+      "arn": "arn:aws:events:ca-central-1:123456789012:event-bus/default",
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "event_bus_name": "default",
+      "force_destroy": false,
+      "http_target": [],
+      "input": null,
+      "input_path": null,
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "region": "us-east-1",
+      "retry_policy": [],
+      "rule": "muninn-iam-forward-to-ca-central-1",
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "sensitive_values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "http_target": [],
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "retry_policy": [],
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "event_bus_name": null,
+      "region": null,
+      "rule": null,
+      "target_id": null
      }
     },
     {
@@ -487,6 +697,162 @@
      }
     },
     {
+     "address": "aws_cloudwatch_event_target.muninn[\"mun-11-bucket-exposed\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_target",
+     "name": "muninn",
+     "index": "mun-11-bucket-exposed",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "event_bus_name": "default",
+      "force_destroy": false,
+      "http_target": [],
+      "input": null,
+      "input_path": null,
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "region": "ca-central-1",
+      "retry_policy": [],
+      "role_arn": null,
+      "rule": "muninn-mun-11-bucket-exposed",
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "sensitive_values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "http_target": [],
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "retry_policy": [],
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "event_bus_name": null,
+      "region": null,
+      "rule": null,
+      "target_id": null
+     }
+    },
+    {
+     "address": "aws_cloudwatch_event_target.muninn[\"mun-12-trust-changed\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_target",
+     "name": "muninn",
+     "index": "mun-12-trust-changed",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "event_bus_name": "default",
+      "force_destroy": false,
+      "http_target": [],
+      "input": null,
+      "input_path": null,
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "region": "ca-central-1",
+      "retry_policy": [],
+      "role_arn": null,
+      "rule": "muninn-mun-12-trust-changed",
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "sensitive_values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "http_target": [],
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "retry_policy": [],
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "event_bus_name": null,
+      "region": null,
+      "rule": null,
+      "target_id": null
+     }
+    },
+    {
+     "address": "aws_cloudwatch_event_target.muninn[\"mun-13-alerting-tampered\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_target",
+     "name": "muninn",
+     "index": "mun-13-alerting-tampered",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "event_bus_name": "default",
+      "force_destroy": false,
+      "http_target": [],
+      "input": null,
+      "input_path": null,
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "region": "ca-central-1",
+      "retry_policy": [],
+      "role_arn": null,
+      "rule": "muninn-mun-13-alerting-tampered",
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "sensitive_values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "http_target": [],
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "retry_policy": [],
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "event_bus_name": null,
+      "region": null,
+      "rule": null,
+      "target_id": null
+     }
+    },
+    {
      "address": "aws_default_security_group.default",
      "mode": "managed",
      "type": "aws_default_security_group",
@@ -642,7 +1008,7 @@
       "description": "Ceiling for every workload role: app data only. No IAM, no audit, no key management.",
       "name": "asgard-workload-boundary",
       "path": "/asgard/",
-      "policy": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::asgard-baldr-vault\",\"arn:aws:s3:::asgard-baldr-vault/app/*\"],\"Sid\":\"AppDataOnly\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"VaultKeyThroughS3Only\"}],\"Version\":\"2012-10-17\"}",
+      "policy": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::asgard-baldr-vault\",\"arn:aws:s3:::asgard-baldr-vault/app/*\"],\"Sid\":\"AppDataOnly\"},{\"Action\":\"events:PutEvents\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:events:ca-central-1:123456789012:event-bus/default\",\"Sid\":\"ForwardSecurityEvents\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"VaultKeyThroughS3Only\"}],\"Version\":\"2012-10-17\"}",
       "tags": null,
       "tags_all": {
        "cost-center": "cc-1042",
@@ -736,6 +1102,40 @@
      }
     },
     {
+     "address": "aws_iam_role.iam_event_forwarder",
+     "mode": "managed",
+     "type": "aws_iam_role",
+     "name": "iam_event_forwarder",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Condition\":{\"StringEquals\":{\"aws:SourceAccount\":\"123456789012\"}},\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"events.amazonaws.com\"}}],\"Version\":\"2012-10-17\"}",
+      "description": "EventBridge forwards IAM CloudTrail events from us-east-1 to Asgard's region",
+      "force_detach_policies": false,
+      "max_session_duration": 3600,
+      "name": "muninn-iam-event-forwarder",
+      "path": "/service/",
+      "permissions_boundary": "arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary",
+      "tags": null,
+      "tags_all": {
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "inline_policy": [],
+      "managed_policy_arns": [],
+      "tags_all": {}
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "name": null
+     }
+    },
+    {
      "address": "aws_iam_role_policy.deploy",
      "mode": "managed",
      "type": "aws_iam_role_policy",
@@ -744,7 +1144,7 @@
      "schema_version": 0,
      "values": {
       "name": "asgard-deploy",
-      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:CreateRole\",\"iam:PutRolePolicy\",\"iam:DeleteRolePolicy\",\"iam:AttachRolePolicy\",\"iam:DetachRolePolicy\",\"iam:PutRolePermissionsBoundary\"],\"Condition\":{\"StringEquals\":{\"iam:PermissionsBoundary\":\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"ManageWorkloadRoles\"},{\"Action\":[\"iam:GetRole\",\"iam:GetRolePolicy\",\"iam:ListRolePolicies\",\"iam:ListAttachedRolePolicies\",\"iam:ListInstanceProfilesForRole\",\"iam:TagRole\",\"iam:UntagRole\",\"iam:UpdateRole\",\"iam:UpdateRoleDescription\",\"iam:DeleteRole\",\"iam:CreateInstanceProfile\",\"iam:GetInstanceProfile\",\"iam:DeleteInstanceProfile\",\"iam:AddRoleToInstanceProfile\",\"iam:RemoveRoleFromInstanceProfile\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:role/service/*\",\"arn:aws:iam::123456789012:instance-profile/service/*\"],\"Sid\":\"MaintainWorkloadRoles\"},{\"Action\":\"iam:PassRole\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":\"ec2.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"PassWorkloadRolesToEc2Only\"},{\"Action\":[\"iam:CreatePolicy\",\"iam:GetPolicy\",\"iam:GetPolicyVersion\",\"iam:ListPolicyVersions\",\"iam:CreatePolicyVersion\",\"iam:DeletePolicyVersion\",\"iam:DeletePolicy\",\"iam:TagPolicy\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:policy/asgard/*\",\"Sid\":\"ManagePipelinePolicies\"},{\"Action\":[\"iam:*OpenIDConnectProvider*\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\",\"Sid\":\"ManageGithubTrust\"},{\"Action\":[\"s3:GetObject*\",\"s3:PutObject*\",\"s3:DeleteObject*\",\"s3:RestoreObject\"],\"Effect\":\"Deny\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/*\",\"Sid\":\"NeverTheCustomerData\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Deny\",\"Resource\":[\"arn:aws:iam::123456789012:role/asgard/bifrost-deploy\",\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"],\"Sid\":\"NeverItsOwnRoleOrTheBoundary\"},{\"Action\":[\"iam:DeleteRolePermissionsBoundary\",\"iam:DeleteUserPermissionsBoundary\"],\"Effect\":\"Deny\",\"Resource\":\"*\",\"Sid\":\"NeverRemoveABoundary\"}]}"
+      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:CreateRole\",\"iam:PutRolePolicy\",\"iam:DeleteRolePolicy\",\"iam:AttachRolePolicy\",\"iam:DetachRolePolicy\",\"iam:PutRolePermissionsBoundary\"],\"Condition\":{\"StringEquals\":{\"iam:PermissionsBoundary\":\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"ManageWorkloadRoles\"},{\"Action\":[\"iam:GetRole\",\"iam:GetRolePolicy\",\"iam:ListRolePolicies\",\"iam:ListAttachedRolePolicies\",\"iam:ListInstanceProfilesForRole\",\"iam:TagRole\",\"iam:UntagRole\",\"iam:UpdateRole\",\"iam:UpdateRoleDescription\",\"iam:DeleteRole\",\"iam:CreateInstanceProfile\",\"iam:GetInstanceProfile\",\"iam:DeleteInstanceProfile\",\"iam:AddRoleToInstanceProfile\",\"iam:RemoveRoleFromInstanceProfile\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:role/service/*\",\"arn:aws:iam::123456789012:instance-profile/service/*\"],\"Sid\":\"MaintainWorkloadRoles\"},{\"Action\":\"iam:PassRole\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":[\"ec2.amazonaws.com\",\"events.amazonaws.com\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"PassWorkloadRolesToEc2AndEventBridgeOnly\"},{\"Action\":[\"iam:CreatePolicy\",\"iam:GetPolicy\",\"iam:GetPolicyVersion\",\"iam:ListPolicyVersions\",\"iam:CreatePolicyVersion\",\"iam:DeletePolicyVersion\",\"iam:DeletePolicy\",\"iam:TagPolicy\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:policy/asgard/*\",\"Sid\":\"ManagePipelinePolicies\"},{\"Action\":[\"iam:*OpenIDConnectProvider*\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\",\"Sid\":\"ManageGithubTrust\"},{\"Action\":[\"s3:GetObject*\",\"s3:PutObject*\",\"s3:DeleteObject*\",\"s3:RestoreObject\"],\"Effect\":\"Deny\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/*\",\"Sid\":\"NeverTheCustomerData\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Deny\",\"Resource\":[\"arn:aws:iam::123456789012:role/asgard/bifrost-deploy\",\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"],\"Sid\":\"NeverItsOwnRoleOrTheBoundary\"},{\"Action\":[\"iam:DeleteRolePermissionsBoundary\",\"iam:DeleteUserPermissionsBoundary\"],\"Effect\":\"Deny\",\"Resource\":\"*\",\"Sid\":\"NeverRemoveABoundary\"}]}"
      },
      "sensitive_values": {},
      "identity_schema_version": 0,
@@ -764,6 +1164,25 @@
      "values": {
       "name": "vault-app-access",
       "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/app/*\",\"Sid\":\"AppObjects\"},{\"Action\":\"s3:ListBucket\",\"Condition\":{\"StringLike\":{\"s3:prefix\":[\"app/*\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault\",\"Sid\":\"ListOwnPrefix\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"UseVaultKeyThroughS3Only\"}]}"
+     },
+     "sensitive_values": {},
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "name": null,
+      "role": null
+     }
+    },
+    {
+     "address": "aws_iam_role_policy.iam_event_forwarder",
+     "mode": "managed",
+     "type": "aws_iam_role_policy",
+     "name": "iam_event_forwarder",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "name": "put-events-home-bus",
+      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":\"events:PutEvents\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:events:ca-central-1:123456789012:event-bus/default\",\"Sid\":\"ForwardToHomeBus\"}]}"
      },
      "sensitive_values": {},
      "identity_schema_version": 0,
@@ -1443,6 +1862,52 @@
       "id": null,
       "region": null
      }
+    },
+    {
+     "address": "aws_vpc_endpoint.s3",
+     "mode": "managed",
+     "type": "aws_vpc_endpoint",
+     "name": "s3",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "auto_accept": null,
+      "policy": "{\"Statement\":[{\"Action\":\"s3:*\",\"Condition\":{\"StringEquals\":{\"aws:ResourceAccount\":\"123456789012\"}},\"Effect\":\"Allow\",\"Principal\":\"*\",\"Resource\":\"*\",\"Sid\":\"OnlyThisAccountsBuckets\"}],\"Version\":\"2012-10-17\"}",
+      "region": "ca-central-1",
+      "resource_configuration_arn": null,
+      "service_name": "com.amazonaws.ca-central-1.s3",
+      "service_network_arn": null,
+      "tags": {
+       "Name": "asgard-s3-endpoint"
+      },
+      "tags_all": {
+       "Name": "asgard-s3-endpoint",
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      },
+      "timeouts": null,
+      "vpc_endpoint_type": "Gateway"
+     },
+     "sensitive_values": {
+      "cidr_blocks": [],
+      "dns_entry": [],
+      "dns_options": [],
+      "network_interface_ids": [],
+      "route_table_ids": [],
+      "security_group_ids": [],
+      "subnet_configuration": [],
+      "subnet_ids": [],
+      "tags": {},
+      "tags_all": {}
+     },
+     "identity_schema_version": 0,
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     }
     }
    ]
   }
@@ -1545,6 +2010,53 @@
     },
     "after_identity": {
      "arn": null
+    }
+   }
+  },
+  {
+   "address": "aws_cloudwatch_event_rule.iam_forward",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_rule",
+   "name": "iam_forward",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "description": "IAM events for Muninn's real-time rules (IAM only delivers to us-east-1)",
+     "event_bus_name": "default",
+     "event_pattern": "{\"detail\":{\"eventName\":[\"PutUserPolicy\",\"PutRolePolicy\",\"AttachUserPolicy\",\"AttachRolePolicy\",\"UpdateAssumeRolePolicy\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.iam\"]}",
+     "force_destroy": false,
+     "is_enabled": null,
+     "name": "muninn-iam-forward-to-ca-central-1",
+     "region": "us-east-1",
+     "role_arn": null,
+     "schedule_expression": null,
+     "state": null,
+     "tags": null,
+     "tags_all": {
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true,
+     "name_prefix": true,
+     "tags_all": {}
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "tags_all": {}
+    },
+    "after_identity": {
+     "account_id": null,
+     "name": null,
+     "region": null
     }
    }
   },
@@ -1757,6 +2269,238 @@
      "account_id": null,
      "name": null,
      "region": null
+    }
+   }
+  },
+  {
+   "address": "aws_cloudwatch_event_rule.muninn[\"mun-11-bucket-exposed\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_rule",
+   "name": "muninn",
+   "index": "mun-11-bucket-exposed",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "description": "MUN-11 Bucket exposed outside the account (T1537)",
+     "event_bus_name": "default",
+     "event_pattern": "{\"detail\":{\"eventName\":[\"PutBucketPolicy\",\"PutBucketAcl\",\"PutBucketPublicAccessBlock\",\"DeleteBucketPublicAccessBlock\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.s3\"]}",
+     "force_destroy": false,
+     "is_enabled": null,
+     "name": "muninn-mun-11-bucket-exposed",
+     "region": "ca-central-1",
+     "role_arn": null,
+     "schedule_expression": null,
+     "state": null,
+     "tags": {
+      "Name": "muninn-mun-11-bucket-exposed"
+     },
+     "tags_all": {
+      "Name": "muninn-mun-11-bucket-exposed",
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true,
+     "name_prefix": true,
+     "tags": {},
+     "tags_all": {}
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "tags": {},
+     "tags_all": {}
+    },
+    "after_identity": {
+     "account_id": null,
+     "name": null,
+     "region": null
+    }
+   }
+  },
+  {
+   "address": "aws_cloudwatch_event_rule.muninn[\"mun-12-trust-changed\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_rule",
+   "name": "muninn",
+   "index": "mun-12-trust-changed",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "description": "MUN-12 Role trust policy changed outside the pipeline (T1098)",
+     "event_bus_name": "default",
+     "event_pattern": "{\"detail\":{\"eventName\":[\"UpdateAssumeRolePolicy\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.iam\"]}",
+     "force_destroy": false,
+     "is_enabled": null,
+     "name": "muninn-mun-12-trust-changed",
+     "region": "ca-central-1",
+     "role_arn": null,
+     "schedule_expression": null,
+     "state": null,
+     "tags": {
+      "Name": "muninn-mun-12-trust-changed"
+     },
+     "tags_all": {
+      "Name": "muninn-mun-12-trust-changed",
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true,
+     "name_prefix": true,
+     "tags": {},
+     "tags_all": {}
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "tags": {},
+     "tags_all": {}
+    },
+    "after_identity": {
+     "account_id": null,
+     "name": null,
+     "region": null
+    }
+   }
+  },
+  {
+   "address": "aws_cloudwatch_event_rule.muninn[\"mun-13-alerting-tampered\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_rule",
+   "name": "muninn",
+   "index": "mun-13-alerting-tampered",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "description": "MUN-13 Security alerting disabled or rerouted (T1562.001)",
+     "event_bus_name": "default",
+     "event_pattern": "{\"detail\":{\"eventName\":[\"DisableRule\",\"DeleteRule\",\"RemoveTargets\",\"PutRule\",\"DeleteTopic\",\"Unsubscribe\"]},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.events\",\"aws.sns\"]}",
+     "force_destroy": false,
+     "is_enabled": null,
+     "name": "muninn-mun-13-alerting-tampered",
+     "region": "ca-central-1",
+     "role_arn": null,
+     "schedule_expression": null,
+     "state": null,
+     "tags": {
+      "Name": "muninn-mun-13-alerting-tampered"
+     },
+     "tags_all": {
+      "Name": "muninn-mun-13-alerting-tampered",
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true,
+     "name_prefix": true,
+     "tags": {},
+     "tags_all": {}
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "tags": {},
+     "tags_all": {}
+    },
+    "after_identity": {
+     "account_id": null,
+     "name": null,
+     "region": null
+    }
+   }
+  },
+  {
+   "address": "aws_cloudwatch_event_target.iam_forward",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_target",
+   "name": "iam_forward",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "appsync_target": [],
+     "arn": "arn:aws:events:ca-central-1:123456789012:event-bus/default",
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "event_bus_name": "default",
+     "force_destroy": false,
+     "http_target": [],
+     "input": null,
+     "input_path": null,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "region": "us-east-1",
+     "retry_policy": [],
+     "rule": "muninn-iam-forward-to-ca-central-1",
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_unknown": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "id": true,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "role_arn": true,
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": [],
+     "target_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_identity": {
+     "account_id": null,
+     "event_bus_name": null,
+     "region": null,
+     "rule": null,
+     "target_id": null
     }
    }
   },
@@ -2057,6 +2801,228 @@
    }
   },
   {
+   "address": "aws_cloudwatch_event_target.muninn[\"mun-11-bucket-exposed\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_target",
+   "name": "muninn",
+   "index": "mun-11-bucket-exposed",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "event_bus_name": "default",
+     "force_destroy": false,
+     "http_target": [],
+     "input": null,
+     "input_path": null,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "region": "ca-central-1",
+     "retry_policy": [],
+     "role_arn": null,
+     "rule": "muninn-mun-11-bucket-exposed",
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_unknown": {
+     "appsync_target": [],
+     "arn": true,
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "id": true,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": [],
+     "target_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_identity": {
+     "account_id": null,
+     "event_bus_name": null,
+     "region": null,
+     "rule": null,
+     "target_id": null
+    }
+   }
+  },
+  {
+   "address": "aws_cloudwatch_event_target.muninn[\"mun-12-trust-changed\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_target",
+   "name": "muninn",
+   "index": "mun-12-trust-changed",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "event_bus_name": "default",
+     "force_destroy": false,
+     "http_target": [],
+     "input": null,
+     "input_path": null,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "region": "ca-central-1",
+     "retry_policy": [],
+     "role_arn": null,
+     "rule": "muninn-mun-12-trust-changed",
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_unknown": {
+     "appsync_target": [],
+     "arn": true,
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "id": true,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": [],
+     "target_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_identity": {
+     "account_id": null,
+     "event_bus_name": null,
+     "region": null,
+     "rule": null,
+     "target_id": null
+    }
+   }
+  },
+  {
+   "address": "aws_cloudwatch_event_target.muninn[\"mun-13-alerting-tampered\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_target",
+   "name": "muninn",
+   "index": "mun-13-alerting-tampered",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "event_bus_name": "default",
+     "force_destroy": false,
+     "http_target": [],
+     "input": null,
+     "input_path": null,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "region": "ca-central-1",
+     "retry_policy": [],
+     "role_arn": null,
+     "rule": "muninn-mun-13-alerting-tampered",
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_unknown": {
+     "appsync_target": [],
+     "arn": true,
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "id": true,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": [],
+     "target_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_identity": {
+     "account_id": null,
+     "event_bus_name": null,
+     "region": null,
+     "rule": null,
+     "target_id": null
+    }
+   }
+  },
+  {
    "address": "aws_default_security_group.default",
    "mode": "managed",
    "type": "aws_default_security_group",
@@ -2279,7 +3245,7 @@
      "description": "Ceiling for every workload role: app data only. No IAM, no audit, no key management.",
      "name": "asgard-workload-boundary",
      "path": "/asgard/",
-     "policy": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::asgard-baldr-vault\",\"arn:aws:s3:::asgard-baldr-vault/app/*\"],\"Sid\":\"AppDataOnly\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"VaultKeyThroughS3Only\"}],\"Version\":\"2012-10-17\"}",
+     "policy": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::asgard-baldr-vault\",\"arn:aws:s3:::asgard-baldr-vault/app/*\"],\"Sid\":\"AppDataOnly\"},{\"Action\":\"events:PutEvents\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:events:ca-central-1:123456789012:event-bus/default\",\"Sid\":\"ForwardSecurityEvents\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"VaultKeyThroughS3Only\"}],\"Version\":\"2012-10-17\"}",
      "tags": null,
      "tags_all": {
       "cost-center": "cc-1042",
@@ -2414,6 +3380,55 @@
    }
   },
   {
+   "address": "aws_iam_role.iam_event_forwarder",
+   "mode": "managed",
+   "type": "aws_iam_role",
+   "name": "iam_event_forwarder",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Condition\":{\"StringEquals\":{\"aws:SourceAccount\":\"123456789012\"}},\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"events.amazonaws.com\"}}],\"Version\":\"2012-10-17\"}",
+     "description": "EventBridge forwards IAM CloudTrail events from us-east-1 to Asgard's region",
+     "force_detach_policies": false,
+     "max_session_duration": 3600,
+     "name": "muninn-iam-event-forwarder",
+     "path": "/service/",
+     "permissions_boundary": "arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary",
+     "tags": null,
+     "tags_all": {
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "create_date": true,
+     "id": true,
+     "inline_policy": true,
+     "managed_policy_arns": true,
+     "name_prefix": true,
+     "tags_all": {},
+     "unique_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "inline_policy": [],
+     "managed_policy_arns": [],
+     "tags_all": {}
+    },
+    "after_identity": {
+     "account_id": null,
+     "name": null
+    }
+   }
+  },
+  {
    "address": "aws_iam_role_policy.deploy",
    "mode": "managed",
    "type": "aws_iam_role_policy",
@@ -2426,7 +3441,7 @@
     "before": null,
     "after": {
      "name": "asgard-deploy",
-     "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:CreateRole\",\"iam:PutRolePolicy\",\"iam:DeleteRolePolicy\",\"iam:AttachRolePolicy\",\"iam:DetachRolePolicy\",\"iam:PutRolePermissionsBoundary\"],\"Condition\":{\"StringEquals\":{\"iam:PermissionsBoundary\":\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"ManageWorkloadRoles\"},{\"Action\":[\"iam:GetRole\",\"iam:GetRolePolicy\",\"iam:ListRolePolicies\",\"iam:ListAttachedRolePolicies\",\"iam:ListInstanceProfilesForRole\",\"iam:TagRole\",\"iam:UntagRole\",\"iam:UpdateRole\",\"iam:UpdateRoleDescription\",\"iam:DeleteRole\",\"iam:CreateInstanceProfile\",\"iam:GetInstanceProfile\",\"iam:DeleteInstanceProfile\",\"iam:AddRoleToInstanceProfile\",\"iam:RemoveRoleFromInstanceProfile\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:role/service/*\",\"arn:aws:iam::123456789012:instance-profile/service/*\"],\"Sid\":\"MaintainWorkloadRoles\"},{\"Action\":\"iam:PassRole\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":\"ec2.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"PassWorkloadRolesToEc2Only\"},{\"Action\":[\"iam:CreatePolicy\",\"iam:GetPolicy\",\"iam:GetPolicyVersion\",\"iam:ListPolicyVersions\",\"iam:CreatePolicyVersion\",\"iam:DeletePolicyVersion\",\"iam:DeletePolicy\",\"iam:TagPolicy\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:policy/asgard/*\",\"Sid\":\"ManagePipelinePolicies\"},{\"Action\":[\"iam:*OpenIDConnectProvider*\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\",\"Sid\":\"ManageGithubTrust\"},{\"Action\":[\"s3:GetObject*\",\"s3:PutObject*\",\"s3:DeleteObject*\",\"s3:RestoreObject\"],\"Effect\":\"Deny\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/*\",\"Sid\":\"NeverTheCustomerData\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Deny\",\"Resource\":[\"arn:aws:iam::123456789012:role/asgard/bifrost-deploy\",\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"],\"Sid\":\"NeverItsOwnRoleOrTheBoundary\"},{\"Action\":[\"iam:DeleteRolePermissionsBoundary\",\"iam:DeleteUserPermissionsBoundary\"],\"Effect\":\"Deny\",\"Resource\":\"*\",\"Sid\":\"NeverRemoveABoundary\"}]}"
+     "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:CreateRole\",\"iam:PutRolePolicy\",\"iam:DeleteRolePolicy\",\"iam:AttachRolePolicy\",\"iam:DetachRolePolicy\",\"iam:PutRolePermissionsBoundary\"],\"Condition\":{\"StringEquals\":{\"iam:PermissionsBoundary\":\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"ManageWorkloadRoles\"},{\"Action\":[\"iam:GetRole\",\"iam:GetRolePolicy\",\"iam:ListRolePolicies\",\"iam:ListAttachedRolePolicies\",\"iam:ListInstanceProfilesForRole\",\"iam:TagRole\",\"iam:UntagRole\",\"iam:UpdateRole\",\"iam:UpdateRoleDescription\",\"iam:DeleteRole\",\"iam:CreateInstanceProfile\",\"iam:GetInstanceProfile\",\"iam:DeleteInstanceProfile\",\"iam:AddRoleToInstanceProfile\",\"iam:RemoveRoleFromInstanceProfile\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:role/service/*\",\"arn:aws:iam::123456789012:instance-profile/service/*\"],\"Sid\":\"MaintainWorkloadRoles\"},{\"Action\":\"iam:PassRole\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":[\"ec2.amazonaws.com\",\"events.amazonaws.com\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"PassWorkloadRolesToEc2AndEventBridgeOnly\"},{\"Action\":[\"iam:CreatePolicy\",\"iam:GetPolicy\",\"iam:GetPolicyVersion\",\"iam:ListPolicyVersions\",\"iam:CreatePolicyVersion\",\"iam:DeletePolicyVersion\",\"iam:DeletePolicy\",\"iam:TagPolicy\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:policy/asgard/*\",\"Sid\":\"ManagePipelinePolicies\"},{\"Action\":[\"iam:*OpenIDConnectProvider*\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\",\"Sid\":\"ManageGithubTrust\"},{\"Action\":[\"s3:GetObject*\",\"s3:PutObject*\",\"s3:DeleteObject*\",\"s3:RestoreObject\"],\"Effect\":\"Deny\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/*\",\"Sid\":\"NeverTheCustomerData\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Deny\",\"Resource\":[\"arn:aws:iam::123456789012:role/asgard/bifrost-deploy\",\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"],\"Sid\":\"NeverItsOwnRoleOrTheBoundary\"},{\"Action\":[\"iam:DeleteRolePermissionsBoundary\",\"iam:DeleteUserPermissionsBoundary\"],\"Effect\":\"Deny\",\"Resource\":\"*\",\"Sid\":\"NeverRemoveABoundary\"}]}"
     },
     "after_unknown": {
      "id": true,
@@ -2456,6 +3471,35 @@
     "after": {
      "name": "vault-app-access",
      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/app/*\",\"Sid\":\"AppObjects\"},{\"Action\":\"s3:ListBucket\",\"Condition\":{\"StringLike\":{\"s3:prefix\":[\"app/*\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault\",\"Sid\":\"ListOwnPrefix\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"UseVaultKeyThroughS3Only\"}]}"
+    },
+    "after_unknown": {
+     "id": true,
+     "name_prefix": true,
+     "role": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {},
+    "after_identity": {
+     "account_id": null,
+     "name": null,
+     "role": null
+    }
+   }
+  },
+  {
+   "address": "aws_iam_role_policy.iam_event_forwarder",
+   "mode": "managed",
+   "type": "aws_iam_role_policy",
+   "name": "iam_event_forwarder",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "name": "put-events-home-bus",
+     "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":\"events:PutEvents\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:events:ca-central-1:123456789012:event-bus/default\",\"Sid\":\"ForwardToHomeBus\"}]}"
     },
     "after_unknown": {
      "id": true,
@@ -3466,6 +4510,79 @@
      "region": null
     }
    }
+  },
+  {
+   "address": "aws_vpc_endpoint.s3",
+   "mode": "managed",
+   "type": "aws_vpc_endpoint",
+   "name": "s3",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "auto_accept": null,
+     "policy": "{\"Statement\":[{\"Action\":\"s3:*\",\"Condition\":{\"StringEquals\":{\"aws:ResourceAccount\":\"123456789012\"}},\"Effect\":\"Allow\",\"Principal\":\"*\",\"Resource\":\"*\",\"Sid\":\"OnlyThisAccountsBuckets\"}],\"Version\":\"2012-10-17\"}",
+     "region": "ca-central-1",
+     "resource_configuration_arn": null,
+     "service_name": "com.amazonaws.ca-central-1.s3",
+     "service_network_arn": null,
+     "tags": {
+      "Name": "asgard-s3-endpoint"
+     },
+     "tags_all": {
+      "Name": "asgard-s3-endpoint",
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     },
+     "timeouts": null,
+     "vpc_endpoint_type": "Gateway"
+    },
+    "after_unknown": {
+     "arn": true,
+     "cidr_blocks": true,
+     "dns_entry": true,
+     "dns_options": true,
+     "id": true,
+     "ip_address_type": true,
+     "network_interface_ids": true,
+     "owner_id": true,
+     "prefix_list_id": true,
+     "private_dns_enabled": true,
+     "requester_managed": true,
+     "route_table_ids": true,
+     "security_group_ids": true,
+     "service_region": true,
+     "state": true,
+     "subnet_configuration": true,
+     "subnet_ids": true,
+     "tags": {},
+     "tags_all": {},
+     "vpc_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "cidr_blocks": [],
+     "dns_entry": [],
+     "dns_options": [],
+     "network_interface_ids": [],
+     "route_table_ids": [],
+     "security_group_ids": [],
+     "subnet_configuration": [],
+     "subnet_ids": [],
+     "tags": {},
+     "tags_all": {}
+    },
+    "after_identity": {
+     "account_id": null,
+     "id": null,
+     "region": null
+    }
+   }
   }
  ],
  "output_changes": {
@@ -3558,7 +4675,7 @@
        "account_id": "123456789012",
        "arn": "arn:aws:iam::123456789012:user/break-glass/odin",
        "id": "123456789012",
-       "user_id": "9riw5sjf6gh38bm6m1az"
+       "user_id": "v9txctnkqhoto1fzpft9"
       },
       "sensitive_values": {}
      }
@@ -3633,6 +4750,93 @@
       "references": [
        "var.region"
       ]
+     },
+     "s3_use_path_style": {
+      "references": [
+       "var.aws_endpoint"
+      ]
+     },
+     "skip_credentials_validation": {
+      "references": [
+       "var.aws_endpoint"
+      ]
+     },
+     "skip_metadata_api_check": {
+      "references": [
+       "var.aws_endpoint"
+      ]
+     },
+     "skip_requesting_account_id": {
+      "references": [
+       "var.aws_endpoint"
+      ]
+     }
+    }
+   },
+   "aws.us_east_1": {
+    "name": "aws",
+    "full_name": "registry.terraform.io/hashicorp/aws",
+    "alias": "us_east_1",
+    "version_constraint": "~> 6.75",
+    "expressions": {
+     "default_tags": [
+      {
+       "tags": {
+        "constant_value": {
+         "cost-center": "cc-1042",
+         "managed-by": "terraform",
+         "owner": "platform-team",
+         "realm": "asgard"
+        }
+       }
+      }
+     ],
+     "endpoints": [
+      {
+       "cloudtrail": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       },
+       "ec2": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       },
+       "events": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       },
+       "iam": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       },
+       "kms": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       },
+       "s3": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       },
+       "sns": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       },
+       "sts": {
+        "references": [
+         "var.aws_endpoint"
+        ]
+       }
+      }
+     ],
+     "region": {
+      "constant_value": "us-east-1"
      },
      "s3_use_path_style": {
       "references": [
@@ -3783,6 +4987,29 @@
      ]
     },
     {
+     "address": "aws_cloudwatch_event_rule.iam_forward",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_rule",
+     "name": "iam_forward",
+     "provider_config_key": "aws.us_east_1",
+     "expressions": {
+      "description": {
+       "constant_value": "IAM events for Muninn's real-time rules (IAM only delivers to us-east-1)"
+      },
+      "event_pattern": {
+       "references": [
+        "local.iam_realtime_names"
+       ]
+      },
+      "name": {
+       "references": [
+        "var.region"
+       ]
+      }
+     },
+     "schema_version": 1
+    },
+    {
      "address": "aws_cloudwatch_event_rule.muninn",
      "mode": "managed",
      "type": "aws_cloudwatch_event_rule",
@@ -3797,7 +5024,7 @@
       },
       "event_pattern": {
        "references": [
-        "each.value.source",
+        "each.value.sources",
         "each.value",
         "each.value.names",
         "each.value",
@@ -3822,6 +5049,33 @@
        "local.realtime_detections"
       ]
      }
+    },
+    {
+     "address": "aws_cloudwatch_event_target.iam_forward",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_target",
+     "name": "iam_forward",
+     "provider_config_key": "aws.us_east_1",
+     "expressions": {
+      "arn": {
+       "references": [
+        "local.home_bus_arn"
+       ]
+      },
+      "role_arn": {
+       "references": [
+        "aws_iam_role.iam_event_forwarder.arn",
+        "aws_iam_role.iam_event_forwarder"
+       ]
+      },
+      "rule": {
+       "references": [
+        "aws_cloudwatch_event_rule.iam_forward.name",
+        "aws_cloudwatch_event_rule.iam_forward"
+       ]
+      }
+     },
+     "schema_version": 1
     },
     {
      "address": "aws_cloudwatch_event_target.muninn",
@@ -3971,6 +5225,8 @@
        "references": [
         "local.vault_arn",
         "local.vault_arn",
+        "var.region",
+        "local.account_id",
         "var.region"
        ]
       }
@@ -4041,6 +5297,38 @@
      ]
     },
     {
+     "address": "aws_iam_role.iam_event_forwarder",
+     "mode": "managed",
+     "type": "aws_iam_role",
+     "name": "iam_event_forwarder",
+     "provider_config_key": "aws",
+     "expressions": {
+      "assume_role_policy": {
+       "references": [
+        "local.account_id"
+       ]
+      },
+      "description": {
+       "constant_value": "EventBridge forwards IAM CloudTrail events from us-east-1 to Asgard's region"
+      },
+      "name": {
+       "constant_value": "muninn-iam-event-forwarder"
+      },
+      "path": {
+       "constant_value": "/service/"
+      },
+      "permissions_boundary": {
+       "references": [
+        "local.boundary_arn"
+       ]
+      }
+     },
+     "schema_version": 0,
+     "depends_on": [
+      "aws_iam_policy.workload_boundary"
+     ]
+    },
+    {
      "address": "aws_iam_role_policy.deploy",
      "mode": "managed",
      "type": "aws_iam_role_policy",
@@ -4094,6 +5382,30 @@
        "references": [
         "aws_iam_role.freyr_app.id",
         "aws_iam_role.freyr_app"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_role_policy.iam_event_forwarder",
+     "mode": "managed",
+     "type": "aws_iam_role_policy",
+     "name": "iam_event_forwarder",
+     "provider_config_key": "aws",
+     "expressions": {
+      "name": {
+       "constant_value": "put-events-home-bus"
+      },
+      "policy": {
+       "references": [
+        "local.home_bus_arn"
+       ]
+      },
+      "role": {
+       "references": [
+        "aws_iam_role.iam_event_forwarder.id",
+        "aws_iam_role.iam_event_forwarder"
        ]
       }
      },
@@ -4608,6 +5920,46 @@
      "schema_version": 1
     },
     {
+     "address": "aws_vpc_endpoint.s3",
+     "mode": "managed",
+     "type": "aws_vpc_endpoint",
+     "name": "s3",
+     "provider_config_key": "aws",
+     "expressions": {
+      "policy": {
+       "references": [
+        "local.account_id"
+       ]
+      },
+      "route_table_ids": {
+       "references": [
+        "aws_vpc.asgard.main_route_table_id",
+        "aws_vpc.asgard"
+       ]
+      },
+      "service_name": {
+       "references": [
+        "var.region"
+       ]
+      },
+      "tags": {
+       "constant_value": {
+        "Name": "asgard-s3-endpoint"
+       }
+      },
+      "vpc_endpoint_type": {
+       "constant_value": "Gateway"
+      },
+      "vpc_id": {
+       "references": [
+        "aws_vpc.asgard.id",
+        "aws_vpc.asgard"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
      "address": "data.aws_caller_identity.current",
      "mode": "data",
      "type": "aws_caller_identity",
@@ -4638,21 +5990,15 @@
  },
  "relevant_attributes": [
   {
-   "resource": "aws_iam_role.freyr_app",
+   "resource": "aws_cloudtrail.asgard",
    "attribute": [
     "name"
    ]
   },
   {
-   "resource": "aws_s3_bucket.logs",
+   "resource": "aws_kms_key.asgard",
    "attribute": [
     "arn"
-   ]
-  },
-  {
-   "resource": "aws_s3_bucket.vault",
-   "attribute": [
-    "id"
    ]
   },
   {
@@ -4662,32 +6008,20 @@
    ]
   },
   {
-   "resource": "aws_iam_role.deploy",
-   "attribute": [
-    "id"
-   ]
-  },
-  {
-   "resource": "aws_kms_key.asgard",
+   "resource": "aws_iam_role.iam_event_forwarder",
    "attribute": [
     "arn"
    ]
   },
   {
-   "resource": "aws_cloudwatch_event_rule.muninn",
-   "attribute": []
-  },
-  {
    "resource": "aws_kms_key.asgard",
    "attribute": [
     "id"
    ]
   },
   {
-   "resource": "aws_s3_bucket.logs",
-   "attribute": [
-    "id"
-   ]
+   "resource": "aws_cloudwatch_event_rule.muninn",
+   "attribute": []
   },
   {
    "resource": "aws_sns_topic.gjallarhorn",
@@ -4696,31 +6030,7 @@
    ]
   },
   {
-   "resource": "aws_iam_role.freyr_app",
-   "attribute": [
-    "id"
-   ]
-  },
-  {
-   "resource": "aws_kms_key.asgard",
-   "attribute": [
-    "key_id"
-   ]
-  },
-  {
-   "resource": "aws_s3_bucket.logs",
-   "attribute": [
-    "bucket"
-   ]
-  },
-  {
-   "resource": "data.aws_caller_identity.current",
-   "attribute": [
-    "account_id"
-   ]
-  },
-  {
-   "resource": "aws_iam_role.freyr_app",
+   "resource": "aws_iam_policy.workload_boundary",
    "attribute": [
     "arn"
    ]
@@ -4732,15 +6042,27 @@
    ]
   },
   {
-   "resource": "aws_cloudtrail.asgard",
+   "resource": "aws_iam_role.deploy",
    "attribute": [
-    "name"
+    "id"
    ]
   },
   {
-   "resource": "aws_iam_policy.workload_boundary",
+   "resource": "aws_s3_bucket.logs",
    "attribute": [
     "arn"
+   ]
+  },
+  {
+   "resource": "aws_iam_role.iam_event_forwarder",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "data.aws_caller_identity.current",
+   "attribute": [
+    "account_id"
    ]
   },
   {
@@ -4748,9 +6070,63 @@
    "attribute": [
     "bucket"
    ]
+  },
+  {
+   "resource": "aws_cloudwatch_event_rule.iam_forward",
+   "attribute": [
+    "name"
+   ]
+  },
+  {
+   "resource": "aws_kms_key.asgard",
+   "attribute": [
+    "key_id"
+   ]
+  },
+  {
+   "resource": "aws_iam_role.freyr_app",
+   "attribute": [
+    "arn"
+   ]
+  },
+  {
+   "resource": "aws_iam_role.freyr_app",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "aws_s3_bucket.logs",
+   "attribute": [
+    "bucket"
+   ]
+  },
+  {
+   "resource": "aws_s3_bucket.logs",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "aws_s3_bucket.vault",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "aws_iam_role.freyr_app",
+   "attribute": [
+    "name"
+   ]
+  },
+  {
+   "resource": "aws_vpc.asgard",
+   "attribute": [
+    "main_route_table_id"
+   ]
   }
  ],
- "timestamp": "2026-12-17T15:49:40Z",
+ "timestamp": "2026-12-17T17:03:22Z",
  "applyable": true,
  "complete": true,
  "errored": false

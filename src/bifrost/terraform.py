@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -14,6 +15,48 @@ from . import realm
 
 def available() -> bool:
     return shutil.which("terraform") is not None
+
+
+# Services the emulator answers for. Any other AWS endpoint stays unset (and would fail
+# at plan time only if a data source actually calls it).
+EMULATED = ("acm", "apigateway", "autoscaling", "cloudformation", "cloudtrail", "cloudwatch", "dynamodb", "ec2", "ecr",
+            "ecs", "eks", "elb", "elbv2", "events", "firehose", "iam", "kinesis", "kms", "lambda", "logs", "organizations",
+            "rds", "route53", "s3", "secretsmanager", "sns", "sqs", "ssm", "sts")
+_PROVIDER = re.compile(r'^\s*provider\s+"aws"\s*\{(.*?)^\s*\}', re.S | re.M)
+_ALIAS = re.compile(r'^\s*alias\s*=\s*"([^"]+)"', re.M)
+
+
+def emulator_overrides(folder: Path, endpoint: str) -> Path:
+    """Point someone else's Terraform at the local emulator without editing it.
+
+    Terraform's override files merge into the original blocks: every `provider "aws"`
+    (aliases included) gets the emulator's endpoints, and the backend becomes local,
+    so a module written for real AWS (S3 backend, assume_role, its own region) plans
+    here with no cloud credentials."""
+    aliases: list[str | None] = []
+    for tf in sorted(folder.glob("*.tf")):
+        if tf.name.endswith("_override.tf"):
+            continue
+        for body in _PROVIDER.findall(tf.read_text(encoding="utf-8", errors="replace")):
+            m = _ALIAS.search(body)
+            aliases.append(m.group(1) if m else None)
+    endpoints = "\n".join(f'    {svc} = "{endpoint}"' for svc in EMULATED)
+    blocks = ['terraform {\n  backend "local" {}\n}']
+    for alias in aliases or [None]:
+        blocks.append("provider \"aws\" {\n" + (f'  alias = "{alias}"\n' if alias else "") +
+                      "  skip_credentials_validation = true\n  skip_requesting_account_id  = true\n"
+                      "  skip_metadata_api_check     = true\n  s3_use_path_style           = true\n"
+                      f"  endpoints {{\n{endpoints}\n  }}\n}}")
+    # with no provider block of its own, the module gets a plain one (an override can't stand alone)
+    name = "bifrost_emulator_override.tf" if aliases else "bifrost_emulator.tf"
+    out = folder / name
+    out.write_text("# written by bifrost gate: plan against the local AWS emulator\n" + "\n\n".join(blocks) + "\n",
+                   encoding="utf-8")
+    if not aliases:
+        # a backend in a normal file is fine; the provider needs a region there
+        out.write_text(out.read_text(encoding="utf-8").replace('provider "aws" {\n', 'provider "aws" {\n  region = "us-east-1"\n', 1),
+                       encoding="utf-8")
+    return out
 
 
 @dataclass

@@ -50,7 +50,8 @@ def attack_trail():
 def test_the_whole_kill_chain_is_detected():
     result = muninn.watch(attack_trail())
     found = {a["detection"] for a in result["alerts"]}
-    assert found == {"MUN-01", "MUN-02", "MUN-03", "MUN-04", "MUN-05", "MUN-06", "MUN-07", "MUN-08"}
+    # MUN-14: the backdoor user's brand-new key makes its very first call from the internet
+    assert found == {"MUN-01", "MUN-02", "MUN-03", "MUN-04", "MUN-05", "MUN-06", "MUN-07", "MUN-08", "MUN-14"}
 
 
 def test_two_identities_one_attacker_one_incident():
@@ -80,7 +81,7 @@ def test_terraform_from_the_internet_is_not_allow_listed():
     """The pipeline allow-list needs BOTH the Terraform user agent and an internal IP."""
     tf = "APN/1.0 HashiCorp/1.0 Terraform/1.17.1"
     sneaky = [ev("StopLogging", ip=LOKI, ua=tf, name="asgard-trail")]
-    assert [a["detection"] for a in muninn.watch(sneaky)["alerts"]] == ["MUN-04"]
+    assert "MUN-04" in [a["detection"] for a in muninn.watch(sneaky)["alerts"]]
 
 
 def test_slow_reads_are_not_a_burst():

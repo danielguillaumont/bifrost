@@ -9,7 +9,7 @@ identities used by one attacker show up as one story, not seven tickets.
 Works on the emulator's trail and on a real CloudTrail export:
     bifrost muninn path/to/cloudtrail/*.json
 Industry equivalents: GuardDuty, Security Hub, a SIEM (Splunk, Sentinel) with
-Sigma rules. Three of these detections also ship as real-time EventBridge
+Sigma rules. The most urgent detections also ship as real-time EventBridge
 rules in terraform/asgard/detection.tf.
 """
 
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import timedelta
@@ -25,8 +26,8 @@ from pathlib import Path
 from . import realm
 
 SEVERITY_ORDER = ["critical", "high", "medium", "low"]
-TACTIC_ORDER = ["Initial Access", "Discovery", "Privilege Escalation", "Defense Evasion", "Persistence",
-                "Collection", "Exfiltration", "Impact"]
+TACTIC_ORDER = ["Initial Access", "Credential Access", "Discovery", "Privilege Escalation", "Defense Evasion",
+                "Persistence", "Collection", "Exfiltration", "Impact"]
 
 ADMIN_POLICY_ARNS = {"arn:aws:iam::aws:policy/AdministratorAccess", "arn:aws:iam::aws:policy/IAMFullAccess"}
 
@@ -277,19 +278,135 @@ def sg_opened(events):
             and not is_pipeline(e) and open_ingress(params(e))]
 
 
+INSTANCE_SESSION = re.compile(r"^i-[0-9a-f]{8,17}$")  # EC2 names an instance role's session after the instance
+
+
+@detection(id="MUN-10", title="EC2 instance credentials used from outside AWS", severity="high",
+           technique="T1552.005", tactic="Credential Access",
+           why="An instance role's temporary keys only ever come from that instance; the same keys calling AWS from "
+               "an internet IP means they were stolen (SSRF to the metadata service, a leaked crash dump).")
+def instance_creds_outside(events):
+    by_key = defaultdict(list)
+    for e in events:
+        u = e.get("userIdentity") or {}
+        session = (u.get("arn") or "").rsplit("/", 1)[-1]
+        ip = e.get("sourceIPAddress", "")
+        if u.get("type") == "AssumedRole" and INSTANCE_SESSION.match(session) and _is_ip(ip) and not realm.is_internal(ip):
+            by_key[key_of(e)].append(e)
+    return list(by_key.values())
+
+
+def _is_ip(value: str) -> bool:
+    return bool(re.match(r"^[0-9a-fA-F.:]+$", value or "")) and any(c.isdigit() for c in value)
+
+
+def _outside_principals(policy: dict) -> list[str]:
+    """Principals an Allow statement grants that are outside this account (or everyone)."""
+    out = []
+    stmts = policy.get("Statement", [])
+    for st in stmts if isinstance(stmts, list) else [stmts]:
+        if st.get("Effect") != "Allow":
+            continue
+        pr = st.get("Principal")
+        values = [pr] if isinstance(pr, str) else (pr or {}).get("AWS", []) if isinstance(pr, dict) else []
+        for v in values if isinstance(values, list) else [values]:
+            account = v.split(":")[4] if str(v).startswith("arn:") else str(v)
+            if v == "*" or account != realm.ACCOUNT_ID:
+                out.append(str(v))
+    return out
+
+
+PUBLIC_ACLS = {"public-read", "public-read-write", "authenticated-read"}
+
+
+@detection(id="MUN-11", title="Bucket exposed outside the account", severity="critical",
+           technique="T1537", tactic="Exfiltration", realtime=True,
+           why="A bucket policy granting another account or everyone, a public ACL, or a weakened public access "
+               "block lets data leave without a single GetObject in your own trail.")
+def bucket_exposed(events):
+    hits = []
+    for e in events:
+        if e.get("errorCode") or is_pipeline(e):
+            continue
+        name, p = e.get("eventName"), params(e)
+        exposed = (name == "PutBucketPolicy" and _outside_principals(p.get("bucketPolicy") or {})) \
+            or (name in ("PutBucketAcl", "CreateBucket") and p.get("x-amz-acl") in PUBLIC_ACLS) \
+            or (name in ("PutBucketPublicAccessBlock", "DeleteBucketPublicAccessBlock")
+                and not all((p.get("PublicAccessBlockConfiguration") or {}).values() or [False]))
+        if exposed:
+            hits.append([e])
+    return hits
+
+
+@detection(id="MUN-12", title="Role trust policy changed outside the pipeline", severity="high",
+           technique="T1098", tactic="Persistence", realtime=True,
+           why="Rewriting who may assume a role is a quiet backdoor: the role keeps its permissions and gains a new owner.")
+def trust_changed(events):
+    return [[e] for e in events
+            if e.get("eventName") == "UpdateAssumeRolePolicy" and not e.get("errorCode") and not is_pipeline(e)]
+
+
+ALERTING_RULE_PREFIX = "muninn-"
+
+
+@detection(id="MUN-13", title="Security alerting disabled or rerouted", severity="critical",
+           technique="T1562.001", tactic="Defense Evasion", realtime=True,
+           why="Switching off the alarms comes before the real attack: a disabled rule, removed target or deleted "
+               "alert topic means the next detection never pages anyone.")
+def alerting_tampered(events):
+    hits = []
+    for e in events:
+        if e.get("errorCode") or is_pipeline(e):
+            continue
+        name, p = e.get("eventName"), params(e)
+        rule = p.get("name") or p.get("rule") or ""
+        if (name in ("DisableRule", "DeleteRule", "RemoveTargets", "PutRule") and rule.startswith(ALERTING_RULE_PREFIX)) \
+                or name in ("DeleteTopic", "Unsubscribe"):
+            hits.append([e])
+    return hits
+
+
+@detection(id="MUN-14", title="New access key first used from the internet", severity="high",
+           technique="T1078.004", tactic="Initial Access",
+           why="Everyone here works through the VPN, so a user's key whose very first call comes from the internet "
+               "was minted for someone outside: a backdoor key, or one created by a compromised helpdesk account.")
+def new_key_external(events):
+    first: dict[str, dict] = {}
+    for e in sorted(events, key=lambda e: e["eventTime"]):
+        u = e.get("userIdentity") or {}
+        if u.get("type") == "IAMUser" and key_of(e):
+            first.setdefault(key_of(e), e)
+    return [[e] for e in first.values() if _is_ip(e.get("sourceIPAddress", "")) and not realm.is_internal(e["sourceIPAddress"])]
+
+
+@detection(id="MUN-15", title="Workload role assumed by a person", severity="high",
+           technique="T1078.004", tactic="Privilege Escalation",
+           why="Workload roles (role/service/) are assumed by their AWS service and nothing else. A user or another "
+               "role assuming one is borrowing the app's permissions: often the second half of a trust-policy hijack.")
+def workload_role_assumed(events):
+    hits = []
+    for e in events:
+        u = e.get("userIdentity") or {}
+        if (e.get("eventName") == "AssumeRole" and not e.get("errorCode") and u.get("type") in ("IAMUser", "AssumedRole")
+                and ":role/service/" in params(e).get("roleArn", "") and not is_pipeline(e)):
+            hits.append([e])
+    return hits
+
+
 # --------------------------------------------------------------------------
 # Running, correlating, loading
 # --------------------------------------------------------------------------
 
-def detect(events: list[dict]) -> list[Alert]:
+def detect(events: list[dict], detections: list[Detection] | None = None) -> list[Alert]:
     alerts = []
-    for d in DETECTIONS:
+    for d in DETECTIONS if detections is None else detections:
         for group in d.check(events):
             group = sorted(group, key=lambda e: e["eventTime"])
             first = group[0]
             names = sorted({e["eventName"] for e in group})
-            target = params(first).get("userName") or params(first).get("name") or params(first).get("bucketName") \
-                or params(first).get("keyId") or params(first).get("groupId") or ""
+            target = params(first).get("userName") or params(first).get("roleName") or params(first).get("name") \
+                or params(first).get("rule") or params(first).get("bucketName") or params(first).get("keyId") \
+                or params(first).get("groupId") or ""
             summary = f"{who(first)} → {', '.join(names)}" + (f" ({len(group)} calls)" if len(group) > 1 else "") \
                 + (f" on {target}" if target and len(group) == 1 else "")
             alerts.append(Alert(

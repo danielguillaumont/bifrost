@@ -5,33 +5,54 @@
 # that on-call subscribes to: email, Slack, PagerDuty).
 #
 # EventBridge patterns are a coarse first filter (event source + name).
+# IAM is a global service: AWS delivers its CloudTrail events to EventBridge in
+# us-east-1 only, so a rule for aws.iam in ca-central-1 alone would never fire.
+# A us-east-1 rule forwards them to this region's default bus (bottom of file).
 # The full logic (e.g. "is this policy actually admin?") lives in
 # src/bifrost/muninn.py, which in production runs as the topic's Lambda.
 # ---------------------------------------------------------------------------
 locals {
   realtime_detections = {
     "mun-03-admin-granted" = {
-      title  = "MUN-03 Identity granted administrator permissions (T1098.003)"
-      source = "aws.iam"
-      names  = ["PutUserPolicy", "PutRolePolicy", "AttachUserPolicy", "AttachRolePolicy"]
-      filter = "{}"
+      title   = "MUN-03 Identity granted administrator permissions (T1098.003)"
+      sources = ["aws.iam"]
+      names   = ["PutUserPolicy", "PutRolePolicy", "AttachUserPolicy", "AttachRolePolicy"]
+      filter  = "{}"
     }
     "mun-04-logging-tampered" = {
-      title  = "MUN-04 Audit logging stopped or changed (T1562.008)"
-      source = "aws.cloudtrail"
-      names  = ["StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors"]
-      filter = "{}"
+      title   = "MUN-04 Audit logging stopped or changed (T1562.008)"
+      sources = ["aws.cloudtrail"]
+      names   = ["StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors"]
+      filter  = "{}"
     }
     "mun-08-kms-destroy" = {
-      title  = "MUN-08 KMS key scheduled for deletion or disabled (T1485)"
-      source = "aws.kms"
-      names  = ["ScheduleKeyDeletion", "DisableKey"]
-      filter = "{}"
+      title   = "MUN-08 KMS key scheduled for deletion or disabled (T1485)"
+      sources = ["aws.kms"]
+      names   = ["ScheduleKeyDeletion", "DisableKey"]
+      filter  = "{}"
+    }
+    "mun-11-bucket-exposed" = {
+      title   = "MUN-11 Bucket exposed outside the account (T1537)"
+      sources = ["aws.s3"]
+      names   = ["PutBucketPolicy", "PutBucketAcl", "PutBucketPublicAccessBlock", "DeleteBucketPublicAccessBlock"]
+      filter  = "{}"
+    }
+    "mun-12-trust-changed" = {
+      title   = "MUN-12 Role trust policy changed outside the pipeline (T1098)"
+      sources = ["aws.iam"]
+      names   = ["UpdateAssumeRolePolicy"]
+      filter  = "{}"
+    }
+    "mun-13-alerting-tampered" = {
+      title   = "MUN-13 Security alerting disabled or rerouted (T1562.001)"
+      sources = ["aws.events", "aws.sns"]
+      names   = ["DisableRule", "DeleteRule", "RemoveTargets", "PutRule", "DeleteTopic", "Unsubscribe"]
+      filter  = "{}"
     }
     "mun-09-sg-opened" = {
-      title  = "MUN-09 Security group opened to the internet (T1562.007)"
-      source = "aws.ec2"
-      names  = ["AuthorizeSecurityGroupIngress"]
+      title   = "MUN-09 Security group opened to the internet (T1562.007)"
+      sources = ["aws.ec2"]
+      names   = ["AuthorizeSecurityGroupIngress"]
       # content filter: only rules open to the whole internet (EventBridge matches any array element)
       filter = jsonencode({
         requestParameters = { ipPermissions = { items = { ipRanges = { items = { cidrIp = ["0.0.0.0/0"] } } } } }
@@ -68,7 +89,7 @@ resource "aws_cloudwatch_event_rule" "muninn" {
   description = each.value.title
 
   event_pattern = jsonencode({
-    source        = [each.value.source]
+    source        = each.value.sources
     "detail-type" = ["AWS API Call via CloudTrail"]
     detail        = merge({ eventName = each.value.names }, jsondecode(each.value.filter))
   })
@@ -80,4 +101,64 @@ resource "aws_cloudwatch_event_target" "muninn" {
   for_each = local.realtime_detections
   rule     = aws_cloudwatch_event_rule.muninn[each.key].name
   arn      = aws_sns_topic.gjallarhorn.arn
+}
+
+# ---------------------------------------------------------------------------
+# IAM events live in us-east-1: forward them here so the rules above can see them.
+# ---------------------------------------------------------------------------
+locals {
+  iam_realtime_names = distinct(flatten([
+    for d in values(local.realtime_detections) : d.names if contains(d.sources, "aws.iam")
+  ]))
+  home_bus_arn = "arn:aws:events:${var.region}:${local.account_id}:event-bus/default"
+}
+
+resource "aws_iam_role" "iam_event_forwarder" {
+  name                 = "muninn-iam-event-forwarder"
+  path                 = "/service/"
+  description          = "EventBridge forwards IAM CloudTrail events from us-east-1 to Asgard's region"
+  permissions_boundary = local.boundary_arn
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "events.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+      Condition = { StringEquals = { "aws:SourceAccount" = local.account_id } }
+    }]
+  })
+  depends_on = [aws_iam_policy.workload_boundary]
+}
+
+resource "aws_iam_role_policy" "iam_event_forwarder" {
+  name = "put-events-home-bus"
+  role = aws_iam_role.iam_event_forwarder.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ForwardToHomeBus"
+      Effect   = "Allow"
+      Action   = "events:PutEvents"
+      Resource = local.home_bus_arn
+    }]
+  })
+}
+
+resource "aws_cloudwatch_event_rule" "iam_forward" {
+  provider    = aws.us_east_1
+  name        = "muninn-iam-forward-to-${var.region}"
+  description = "IAM events for Muninn's real-time rules (IAM only delivers to us-east-1)"
+
+  event_pattern = jsonencode({
+    source        = ["aws.iam"]
+    "detail-type" = ["AWS API Call via CloudTrail"]
+    detail        = { eventName = local.iam_realtime_names }
+  })
+}
+
+resource "aws_cloudwatch_event_target" "iam_forward" {
+  provider = aws.us_east_1
+  rule     = aws_cloudwatch_event_rule.iam_forward.name
+  arn      = local.home_bus_arn
+  role_arn = aws_iam_role.iam_event_forwarder.arn
 }

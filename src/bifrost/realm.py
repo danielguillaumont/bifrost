@@ -20,6 +20,13 @@ ACCOUNT_ID = "123456789012"  # the emulator's account
 VAULT_BUCKET = "asgard-baldr-vault"  # crown jewels: what Loki is after
 CROWN_JEWEL_BUCKETS = {VAULT_BUCKET}
 TRAIL_NAME = "asgard-trail"
+ORG_ID = "o-asgard7k2m9q"  # the AWS Organization Asgard's account lives in
+
+# Asgard's network. The app reaches S3 through a gateway VPC endpoint, so its S3
+# calls carry aws:SourceVpc (the id is symbolic offline; Terraform makes the real one).
+VPC_ID = "vpc-asgard"
+VPC_CIDR = "10.20.0.0/16"
+GATEWAY_ENDPOINT_SERVICES = {"s3"}
 
 # Where each actor's API calls come from. Ratatoskr writes these into every
 # audit event as sourceIPAddress, exactly like CloudTrail does.
