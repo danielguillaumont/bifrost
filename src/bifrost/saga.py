@@ -353,7 +353,7 @@ def run(home: realm.Home) -> dict:
     pack = compliance.evidence_pack(reports, [home.trail_file, Path(evidence["file"])])
     say(f"   evidence pack: {len(pack['files'])} files hashed · manifest sha256 {pack['pack_sha256'][:16]}…")
     say(f"   {reports / 'postmortem.md'}")
-    say(f"   {reports / 'index.html'}  ← open this: Hliðskjálf, Odin's high seat")
+    say(f"   {reports / 'dashboard.html'}  ← open this: Hliðskjálf, Odin's high seat")
     say(paint(f"\n  Saga complete in {summary['duration_seconds']} s. Asgard stands.\n", "1;32"))
     return summary
 
@@ -364,7 +364,10 @@ REPORTS = ["summary", "heimdall-asgard", "heimdall-loki-pr", "leaks-repo", "leak
 
 
 def write_reports(reports: Path) -> None:
-    """Render postmortem.md and index.html from the JSON a saga run saved."""
+    """Render postmortem.md and the dashboard (dashboard.html, and index.html so the
+    folder opens on it) from the JSON a saga run saved."""
     r = {name: realm.read_json(reports / f"{name}.json") for name in REPORTS}
     (reports / "postmortem.md").write_text(hlidskjalf.postmortem(r), encoding="utf-8")
-    (reports / "index.html").write_text(hlidskjalf.render(r), encoding="utf-8")
+    html = hlidskjalf.render(r)
+    for name in ("dashboard.html", "index.html"):
+        (reports / name).write_text(html, encoding="utf-8")

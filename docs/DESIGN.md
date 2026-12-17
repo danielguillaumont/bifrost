@@ -145,3 +145,14 @@ Emulator gaps are handled openly instead of hidden:
 7. **Frigg on a schedule against the real account** (`bifrost paths --live`), with a 7-day SLA on critical paths.
 8. **Ragnarök against a real sandbox account** on a schedule, with the scenarios run by a separate red-team role, and new scenarios added for every incident and every new detection.
 9. **Interface VPC endpoints** for every service the workloads call (STS, KMS, SSM), so guardrail 06 can be applied to all instance roles.
+
+## 14. One design system for every surface
+
+Security results only help if people read them, so the reports are designed, not just generated. The website, the incident dashboard and the Ragnarök scorecard share one token file (`src/bifrost/static/aurora.css`), and a test fails if the site's copy drifts. Decisions that matter for security tooling in particular:
+
+- **Status is never color alone.** Every severity pill carries a word and a shape (◆ critical, ■ high, ● the rest), so findings survive color blindness, grayscale printing and screenshots in tickets.
+- **The brand colors never encode data.** The aurora spectrum appears only in the logo and headlines; findings use a separate status palette, so a pink logo never reads as "critical".
+- **Contrast is tested, not eyeballed.** A test computes WCAG ratios for every text and status token against every surface (all at least 4.5 : 1).
+- **Reports stay single files.** CSS is inlined and the web fonts are optional, so a dashboard can be attached to an incident ticket or opened offline and still look right.
+
+The full guide, with the logo, palette, type and runes, is in [BRAND.md](BRAND.md).

@@ -156,13 +156,15 @@ def to_markdown(before: dict, after: dict) -> str:
 # --------------------------------------------------------------------------
 
 MANIFEST = "manifest.json"
+VIEWS = ("index.html", "dashboard.html", "ragnarok.html")
 
 
 def evidence_pack(reports: Path, extra: list[Path] = ()) -> dict:
     """Hash every report (and extra files, e.g. the raw audit trail) into a manifest."""
     entries = []
     for p in sorted(reports.glob("*")) + list(extra):
-        if p.is_file() and p.name not in (MANIFEST, "index.html"):
+        # the HTML views are re-renderable from the hashed JSON, so they aren't evidence themselves
+        if p.is_file() and p.name not in (MANIFEST, *VIEWS):
             entries.append({"file": p.name, "bytes": p.stat().st_size, "sha256": realm.sha256_file(p)})
     body = "\n".join(f"{e['sha256']}  {e['file']}" for e in entries)
     manifest = {

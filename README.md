@@ -1,4 +1,7 @@
-# ᛒ Bifröst
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png">
+  <img alt="Bifröst: cloud security that proves itself" src="docs/brand/banner-light.png">
+</picture>
 
 **A cloud security pipeline for AWS, told as a Norse saga: predict, prevent, detect, respond, recover, prove.**
 
@@ -8,7 +11,7 @@ One command builds a small AWS environment with Terraform, maps every way an ide
 [![codeql](https://github.com/danielguillaumont/bifrost/actions/workflows/codeql.yml/badge.svg)](https://github.com/danielguillaumont/bifrost/actions/workflows/codeql.yml)
 [![website](https://github.com/danielguillaumont/bifrost/actions/workflows/pages.yml/badge.svg)](https://danielguillaumont.github.io/bifrost/)
 
-**🌐 [Website: the story with pictures](https://danielguillaumont.github.io/bifrost/)** · **📊 [Live dashboard from the latest CI run](https://danielguillaumont.github.io/bifrost/dashboard.html)** · **🔥 [Ragnarök scorecard](https://danielguillaumont.github.io/bifrost/reports/ragnarok.html)** · **📝 [Postmortem](https://danielguillaumont.github.io/bifrost/reports/postmortem.md)** · **✅ [Compliance report](https://danielguillaumont.github.io/bifrost/reports/compliance.md)**
+**[Website](https://danielguillaumont.github.io/bifrost/)** · **[Live dashboard](https://danielguillaumont.github.io/bifrost/reports/dashboard.html)** from the latest CI run · **[Ragnarök scorecard](https://danielguillaumont.github.io/bifrost/reports/ragnarok.html)** · **[Postmortem](https://danielguillaumont.github.io/bifrost/reports/postmortem.md)** · **[Compliance report](https://danielguillaumont.github.io/bifrost/reports/compliance.md)** · **[Brand](docs/BRAND.md)**
 
 ![The Hliðskjálf dashboard](docs/dashboard.png)
 
@@ -105,7 +108,7 @@ You need Python 3.11+ and [Terraform](https://developer.hashicorp.com/terraform/
 git clone https://github.com/danielguillaumont/bifrost && cd bifrost
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-bifrost saga                                       # ~2 minutes; open runtime/reports/index.html
+bifrost saga                                       # ~2 minutes; open runtime/reports/dashboard.html
 ```
 
 Or with Docker (Terraform and the AWS provider are inside the image):
@@ -168,11 +171,15 @@ src/bifrost/
   emulator.py          Yggdrasil: local AWS (moto) with IAM enforcement
   ratatoskr.py         the CloudTrail recorder (an HTTP proxy)
   saga.py              the eleven acts
-  hlidskjalf.py        the dashboard + postmortem
+  hlidskjalf.py        the dashboard, the scorecard + postmortem
+  brand.py             the logo, the runes, and the Aurora design system (static/aurora.css)
+site/                  the website (static, no build step; shares aurora.css with the reports)
+scripts/               fixture refresh, brand images (banners, social card)
 tests/                 unit tests on real plan JSON + the end-to-end saga
 .github/workflows/     CI (lint, pip-audit, secrets, tests, gate, image scan, SBOM, provenance), CodeQL, Scorecard, website
 docs/DESIGN.md         the design decisions and trade-offs
 docs/THREAT_MODEL.md   STRIDE threat model of Asgard and of the pipeline itself
+docs/BRAND.md          the brand and design system: logo, color, type, runes, rules
 ```
 
 ## Skills it shows
@@ -195,6 +202,7 @@ docs/THREAT_MODEL.md   STRIDE threat model of Asgard and of the pipeline itself
 | Threat modelling | `docs/THREAT_MODEL.md` |
 | Software supply chain: SAST, SBOM, image scanning, SLSA provenance, pinned actions | `codeql.yml`, `ci.yml` (`supply-chain` job), `scorecard.yml`, Dependabot |
 | Python, testing, GitHub Actions, Docker | `src/`, `tests/`, `.github/workflows/`, `Dockerfile` |
+| Communicating security: dashboards, scorecards and a design system shared by every report | `brand.py`, `static/aurora.css`, `site/`, `docs/BRAND.md` |
 
 ## License
 
