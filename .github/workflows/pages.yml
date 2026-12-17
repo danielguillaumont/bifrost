@@ -39,8 +39,10 @@ jobs:
         run: |
           mkdir -p _site/reports
           cp -r site/. _site/
-          cp runtime/reports/index.html _site/dashboard.html
-          cp runtime/reports/*.md runtime/reports/*.json runtime/reports/*.sarif runtime/reports/ragnarok.html _site/reports/
+          # the generated views link to each other as siblings, so they live together in reports/
+          cp runtime/reports/*.html runtime/reports/*.md runtime/reports/*.json runtime/reports/*.sarif _site/reports/
+          # old address of the dashboard keeps working
+          printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=reports/dashboard.html"><link rel="canonical" href="reports/dashboard.html"><a href="reports/dashboard.html">Dashboard</a>\n' > _site/dashboard.html
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

@@ -3,242 +3,243 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bifröst · a cloud security saga on AWS</title>
-<meta name="description" content="A cloud security pipeline for AWS, told as a Norse saga: Terraform gate, IAM attack-path analysis, SCP guardrails proven by replay, threat detection, automated response and recovery, compliance as code.">
-<style>
-:root{--bg:#070b18;--bg2:#0d1428;--panel:#111a33;--line:#223056;--ink:#e8edf7;--dim:#9aa7c2;--gold:#f5c76b;--ice:#7dd3fc;
---ok:#4ade80;--red:#f87171;--pink:#f472b6;--violet:#a78bfa}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
-a{color:var(--ice)}code{font:14px ui-monospace,Consolas,monospace;color:var(--ice);background:#0b1226;padding:1px 6px;border-radius:5px}
-.wrap{max-width:1100px;margin:0 auto;padding:0 22px}
-section{padding:70px 0;border-top:1px solid #121c38}
-h1{font-size:clamp(40px,7vw,74px);line-height:1.05;margin:0;letter-spacing:-.02em}
-h2{font-size:clamp(28px,4vw,40px);margin:0 0 10px;letter-spacing:-.01em}
-.kicker{color:var(--gold);text-transform:uppercase;letter-spacing:.14em;font-size:13px;font-weight:700;margin-bottom:8px}
-.lead{color:var(--dim);font-size:19px;max-width:760px}
-.hero{padding:56px 0 30px;background:radial-gradient(1200px 500px at 70% -10%,#1c2a5c 0%,transparent 60%),radial-gradient(700px 400px at 0% 10%,#2a1640 0%,transparent 60%)}
-.hero .tag{font-size:clamp(19px,2.4vw,24px);color:var(--dim);max-width:720px;margin:16px 0 26px}
-.btns{display:flex;gap:12px;flex-wrap:wrap}
-.btn{display:inline-block;padding:12px 20px;border-radius:12px;text-decoration:none;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
-.btn.primary{background:linear-gradient(90deg,#f472b6,#a78bfa,#7dd3fc);color:#0a0f1f;border:0}
-svg.bridge{width:100%;height:auto;margin-top:34px;display:block}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:28px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
-.card h3{margin:6px 0 6px;font-size:20px}.card p{margin:0;color:var(--dim);font-size:15.5px}
-.card .icon{font-size:30px}
-.god{position:relative;overflow:hidden}.god .role{color:var(--gold);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
-.god .eq{margin-top:10px;font-size:13px;color:#7f8db0}
-.god.villain{border-color:#5b1d2c;background:#1a0f1d}.god.villain .role{color:var(--red)}
-.saga{margin-top:30px;position:relative}
-.saga:before{content:"";position:absolute;left:27px;top:8px;bottom:8px;width:3px;background:linear-gradient(#f472b6,#a78bfa,#7dd3fc,#4ade80);border-radius:3px;opacity:.7}
-.step{display:grid;grid-template-columns:58px 1fr;gap:16px;margin-bottom:18px;position:relative}
-.num{width:56px;height:56px;border-radius:50%;background:var(--bg2);border:2px solid var(--line);display:grid;place-items:center;font-weight:800;color:var(--gold);z-index:1}
-.step .body{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
-.step h3{margin:0;font-size:19px}.step h3 span{color:var(--dim);font-weight:500;font-size:15px}
-.step p{margin:6px 0 0;color:var(--dim);font-size:15.5px}
-.step.loki .num{border-color:var(--red);color:var(--red)}.step.loki .body{border-color:#5b1d2c;background:#170e1b}
-.chip{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:#0b1226;border:1px solid var(--line);color:var(--ice);margin:8px 6px 0 0}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
-.stat b{display:block;font-size:38px;line-height:1.1;background:linear-gradient(90deg,#f472b6,#a78bfa,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
-.stat span{color:var(--dim);font-size:15px}
-table{width:100%;border-collapse:collapse;margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:15px}
-th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:.06em;background:#0d1530}
-tr:last-child td{border-bottom:0}
-.atk td:first-child{color:var(--red);font-weight:600;white-space:nowrap}.atk td:last-child{color:var(--ok)}
-pre{background:#0b1226;border:1px solid var(--line);border-radius:14px;padding:18px 20px;overflow:auto;font:14.5px/1.6 ui-monospace,Consolas,monospace;color:#cfe3ff}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
-.two .card ul{margin:8px 0 0;padding-left:20px;color:var(--dim);font-size:15.5px}
-.quote{border-left:3px solid var(--gold);padding:6px 0 6px 18px;color:var(--dim);font-style:italic;margin-top:22px;max-width:760px}
-footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid #121c38}
-@media(max-width:860px){.grid3,.grid4,.stats,.two{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){.grid3,.grid4,.stats,.two{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){svg.bridge animate,svg.bridge animateMotion{display:none}}
-</style>
+<title>Bifröst · cloud security that proves itself</title>
+<meta name="description" content="An open-source AWS security pipeline, told as a Norse saga: Terraform gate, IAM attack-path analysis, SCP guardrails proven by replay, threat detection, automated response, and a scorecard that measures every control.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0f12">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bifröst · cloud security that proves itself">
+<meta property="og:description" content="Predict the attack path, prevent it, catch it, and prove every control works. An open-source AWS security pipeline told as a Norse saga.">
+<meta property="og:url" content="https://danielguillaumont.github.io/bifrost/">
+<meta property="og:image" content="https://danielguillaumont.github.io/bifrost/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,400..700&family=Schibsted+Grotesk:wght@400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Runic&text=%E1%9A%A0%E1%9A%A2%E1%9A%A6%E1%9A%B1%E1%9A%B7%E1%9A%BA%E1%9A%BE%E1%9B%87%E1%9B%89%E1%9B%8F%E1%9B%92%E1%9B%97%E1%9B%9A%E1%9B%9C%E1%9B%9E%E1%9B%9F&display=swap">
+<link rel="stylesheet" href="assets/aurora.css">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
 
-<header class="hero">
+<nav class="nav" aria-label="Main">
   <div class="wrap">
-    <div class="kicker">ᛒ Bifröst</div>
-    <h1>A cloud security saga<br>on AWS</h1>
-    <p class="tag">One command builds a small AWS environment, predicts how it could be attacked, gets attacked exactly that way, catches the attacker, locks them out, restores the stolen data, and proves the guardrails that would have stopped it break nothing.</p>
-    <div class="btns">
-      <a class="btn primary" href="dashboard.html">See the live dashboard →</a>
-      <a class="btn" href="https://github.com/danielguillaumont/bifrost">View the code</a>
-      <a class="btn" href="reports/ragnarok.html">Ragnarök scorecard</a>
-      <a class="btn" href="#saga">Read the story</a>
-    </div>
+    <a class="logo" href="#top"><img src="assets/mark.svg" width="28" height="28" alt="">Bifröst</a>
+    <ul>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#saga">The saga</a></li>
+      <li><a href="#ragnarok">Ragnarök</a></li>
+      <li><a href="#use">Use it</a></li>
+      <li><a href="reports/dashboard.html">Dashboard</a></li>
+    </ul>
+    <a class="btn" href="https://github.com/danielguillaumont/bifrost">GitHub <span class="arrow">↗</span></a>
+  </div>
+</nav>
 
-    <svg class="bridge" viewBox="0 0 1000 300" role="img" aria-label="A rainbow bridge from the pull request world to Asgard, guarded by Heimdall">
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="eyebrow bare"><span class="rune">ᛒ</span>Open-source AWS security pipeline · told as a Norse saga</div>
+    <h1>Cloud security that <span class="spectrum-text">proves itself</span></h1>
+    <p class="tag">Bifröst predicts how an AWS account could be attacked, blocks it before deploy, catches and contains the attacker, restores the data, and then grades every one of those defenses against six more attacks.</p>
+    <div class="btns">
+      <a class="btn primary" href="reports/dashboard.html">Open the live dashboard <span class="arrow">→</span></a>
+      <a class="btn" href="reports/ragnarok.html">Ragnarök scorecard</a>
+      <a class="btn" href="#saga">Read the saga</a>
+    </div>
+    <div class="install"><span>ACTION</span>uses: <b>danielguillaumont/bifrost@main</b></div>
+
+    <svg class="bridge" viewBox="0 0 1100 380" role="img" aria-label="The Bifröst bridge between your Terraform change and the AWS account. Heimdall's gate at the crest lets clean changes across and stops Loki's.">
       <defs>
-        <linearGradient id="rb" x1="0" x2="1"><stop offset="0" stop-color="#f472b6"/><stop offset=".35" stop-color="#a78bfa"/><stop offset=".7" stop-color="#7dd3fc"/><stop offset="1" stop-color="#4ade80"/></linearGradient>
-        <radialGradient id="glow"><stop offset="0" stop-color="#f5c76b" stop-opacity=".55"/><stop offset="1" stop-color="#f5c76b" stop-opacity="0"/></radialGradient>
+        <mask id="gate"><rect width="1100" height="380" fill="#fff"/><rect x="532" width="36" height="380" fill="#000"/></mask>
+        <radialGradient id="glow"><stop offset="0" stop-color="#ffb454" stop-opacity=".5"/><stop offset="1" stop-color="#ffb454" stop-opacity="0"/></radialGradient>
+        <path id="lane" d="M310 340 A240 240 0 0 1 790 340"/>
       </defs>
-      <!-- the bridge -->
-      <path id="arc" d="M120 250 Q500 -40 880 250" fill="none" stroke="url(#rb)" stroke-width="14" stroke-linecap="round" opacity=".95"/>
-      <path d="M120 250 Q500 -40 880 250" fill="none" stroke="#fff" stroke-width="2" opacity=".18"/>
-      <!-- Midgard: the pull request -->
-      <g transform="translate(40,232)"><rect width="160" height="54" rx="12" fill="#111a33" stroke="#223056"/>
-        <text x="80" y="24" text-anchor="middle" fill="#e8edf7" font-size="15" font-weight="700">Midgard</text>
-        <text x="80" y="42" text-anchor="middle" fill="#9aa7c2" font-size="12">your Terraform change</text></g>
-      <!-- Asgard: AWS -->
-      <g transform="translate(800,232)"><rect width="160" height="54" rx="12" fill="#111a33" stroke="#223056"/>
-        <text x="80" y="24" text-anchor="middle" fill="#e8edf7" font-size="15" font-weight="700">Asgard</text>
-        <text x="80" y="42" text-anchor="middle" fill="#9aa7c2" font-size="12">the AWS account</text></g>
-      <!-- Heimdall at the top of the bridge: his gate is the post on the arc -->
-      <circle cx="500" cy="105" r="44" fill="url(#glow)"/>
-      <line x1="500" y1="78" x2="500" y2="132" stroke="#f5c76b" stroke-width="5" stroke-linecap="round"/>
-      <line x1="500" y1="62" x2="500" y2="78" stroke="#f5c76b" stroke-width="1.5" stroke-dasharray="3 3"/>
-      <g transform="translate(500,18)"><rect x="-74" y="0" width="148" height="44" rx="10" fill="#0d1428" stroke="#f5c76b"/>
-        <text y="19" text-anchor="middle" fill="#f5c76b" font-size="14" font-weight="700">Heimdall's gate</text>
-        <text y="35" text-anchor="middle" fill="#9aa7c2" font-size="11">checks every change</text></g>
-      <!-- good change crosses -->
-      <circle r="8" fill="#4ade80"><animateMotion dur="5s" repeatCount="indefinite" begin="-1s"><mpath href="#arc"/></animateMotion></circle>
-      <circle r="8" fill="#4ade80"><animateMotion dur="5s" repeatCount="indefinite" begin="-3.5s"><mpath href="#arc"/></animateMotion></circle>
-      <!-- Loki's change is stopped at the gate -->
-      <g>
-        <circle r="9" fill="#f87171">
-          <animateMotion dur="5s" repeatCount="indefinite" keyPoints="0;0.47;0.47" keyTimes="0;0.6;1" calcMode="linear"><mpath href="#arc"/></animateMotion>
-          <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.85;1" dur="5s" repeatCount="indefinite"/>
-        </circle>
+      <g fill="none" stroke-width="9" stroke-linecap="round" mask="url(#gate)">
+        <path d="M250 340 A300 300 0 0 1 850 340" stroke="#5ee6c8"/>
+        <path d="M280 340 A270 270 0 0 1 820 340" stroke="#7aa2ff"/>
+        <path d="M310 340 A240 240 0 0 1 790 340" stroke="#c792ff"/>
+        <path d="M340 340 A210 210 0 0 1 760 340" stroke="#ff7ab6"/>
       </g>
-      <text x="385" y="196" text-anchor="middle" fill="#f87171" font-size="14" font-weight="700">✕ Loki's PR: blocked</text>
-      <text x="615" y="196" text-anchor="middle" fill="#4ade80" font-size="14" font-weight="700">✓ clean code: deployed</text>
+      <circle cx="550" cy="74" r="70" fill="url(#glow)"/>
+      <rect x="537" y="30" width="26" height="92" rx="6" fill="#ffb454"/>
+      <line x1="40" y1="346" x2="1060" y2="346" stroke="rgb(255 255 255 / 10%)"/>
+      <text x="550" y="16" text-anchor="middle" fill="#ffb454" font-size="12" font-weight="600" letter-spacing="1.5">HEIMDALL'S GATE</text>
+      <text x="236" y="306" text-anchor="end" fill="#e8eef0" font-size="13" font-weight="600" letter-spacing="1">MIDGARD</text>
+      <text x="236" y="326" text-anchor="end" fill="#7d8f99" font-size="11.5">your Terraform change</text>
+      <text x="864" y="306" fill="#e8eef0" font-size="13" font-weight="600" letter-spacing="1">ASGARD</text>
+      <text x="864" y="326" fill="#7d8f99" font-size="11.5">the AWS account</text>
+      <circle r="7" fill="#6fdc9a"><animateMotion dur="5s" repeatCount="indefinite" begin="-1s"><mpath href="#lane"/></animateMotion></circle>
+      <circle r="7" fill="#6fdc9a"><animateMotion dur="5s" repeatCount="indefinite" begin="-3.5s"><mpath href="#lane"/></animateMotion></circle>
+      <rect x="-7" y="-7" width="14" height="14" rx="2" fill="#ff5a6a" transform="rotate(45)">
+        <animateMotion dur="5s" repeatCount="indefinite" keyPoints="0;0.46;0.46" keyTimes="0;0.6;1" calcMode="linear"><mpath href="#lane"/></animateMotion>
+        <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.85;1" dur="5s" repeatCount="indefinite"/>
+      </rect>
+      <text x="530" y="372" text-anchor="end" fill="#ff5a6a" font-size="12.5" font-weight="600">✕ Loki's PR · blocked at the gate</text>
+      <text x="570" y="372" fill="#6fdc9a" font-size="12.5" font-weight="600">✓ clean change · deployed</text>
     </svg>
+
+    <div class="proof">
+      <div><b>6/6</b><span>attacks the guardrails stop before the attacker reaches the goal</span><div class="from">v3.0 controls: 4/6</div></div>
+      <div><b>6/6</b><span>attacks detected before the attacker gets what they came for</span><div class="from">v3.0 controls: 3/6</div></div>
+      <div><b>0</b><span>false alarms on everyday traffic across 433 labelled records</span><div class="from">every run in CI</div></div>
+      <div><b>0<small>/378</small></b><span>legitimate calls the seven guardrails would break</span><div class="from">replayed before rollout</div></div>
+    </div>
+    <p class="fig"><b>Fig. 0</b> · Ragnarök and Gleipnir on the latest run. The same audit log is scored with the previous release's controls and today's.</p>
   </div>
 </header>
 
-<section>
+<main>
+<section id="how">
   <div class="wrap">
-    <div class="kicker">In plain words</div>
-    <h2>What is this?</h2>
-    <p class="lead">Companies run their software on clouds like AWS. A cloud security engineer works out how someone could break in, stops it, notices quickly if they do, and can put everything back. Bifröst does all of it, automatically, and tells it as a Norse myth so it's easy to follow.</p>
-    <div class="grid3">
-      <div class="card"><div class="icon">🧭</div><h3>Predict</h3><p>Every change is checked against 19 security rules <em>before</em> it goes live, and a map of "who could become admin, and how" finds the attack path before any attacker does.</p></div>
-      <div class="card"><div class="icon">🛡️</div><h3>Prevent, and prove it</h3><p>Seven organization-wide guardrails are tested against every real action in the audit log: they stop the attack and break nothing the business does.</p></div>
-      <div class="card"><div class="icon">⚡</div><h3>Catch, fight back, recover</h3><p>Fifteen detection rules spot the attacker. They're locked out (<em>proven</em> by trying their keys again), every file is restored and checked, and an auditor gets a signed-off evidence pack.</p></div>
+    <div class="eyebrow"><span class="rune">ᛟ</span>In plain words</div>
+    <h2>Most security tools make claims. This one keeps score.</h2>
+    <p class="lead">Companies run their software on clouds like AWS. A cloud security engineer works out how someone could break in, stops it, notices quickly if they do, and can put everything back. Bifröst does all of it, automatically, and then tests whether any of it actually works.</p>
+    <div class="split">
+      <div class="pillars">
+        <div class="card pillar"><span class="rune">ᚠ</span><div><h3>Predict</h3><p>Every Terraform change is checked against 19 rules <em>before</em> it goes live, and a map of "who could become admin, and how" finds the attack path before any attacker does.</p></div></div>
+        <div class="card pillar"><span class="rune">ᚷ</span><div><h3>Prevent, and prove it</h3><p>Seven organization guardrails are replayed against every real action in the audit log: they stop the attack and break nothing the business does.</p></div></div>
+        <div class="card pillar"><span class="rune">ᚦ</span><div><h3>Catch, respond, recover</h3><p>Fifteen detections spot the attacker. They're locked out (<em>proven</em> by retrying their keys), every file is restored and checked, and an auditor gets a hashed evidence pack.</p></div></div>
+      </div>
+      <figure style="margin:0">
+        <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>bifrost ragnarok</span></div>
+<pre><span class="c-dim">$</span> bifrost ragnarok
+<span class="c-b">ᚱ Ragnarök: detonating every attack scenario…</span>
+  R1 Leaked key escalates itself to admin   <span class="c-dim">prevent</span> step 1  <span class="c-dim">detect</span> step 1
+  R2 Stolen EC2 instance credentials        <span class="c-dim">prevent</span> step 2  <span class="c-dim">detect</span> step 1
+  R3 Bucket policy backdoor, outside acct   <span class="c-dim">prevent</span> step 2  <span class="c-dim">detect</span> step 2
+  R4 Trust-policy hijack of the app role    <span class="c-dim">prevent</span> step 2  <span class="c-dim">detect</span> step 2
+  R5 Alert blinding                         <span class="c-dim">prevent</span> step 2  <span class="c-dim">detect</span> step 2
+  R6 Helpdesk mints a break-glass key       <span class="c-dim">prevent</span> step 2  <span class="c-dim">detect</span> step 2
+  prevented                   <span class="c-ok">6/6</span>   <span class="c-dim">(v3.0 controls: 4/6)</span>
+  detected                    <span class="c-ok">6/6</span>   <span class="c-dim">(v3.0 controls: 4/6)</span>
+  detected before objective   <span class="c-ok">6/6</span>   <span class="c-dim">(v3.0 controls: 3/6)</span>
+  false positives <span class="c-ok">0</span> · benign calls broken <span class="c-ok">0/387</span></pre></div>
+        <figcaption class="fig"><b>Fig. 1</b> · The scorecard as CI prints it on every pull request (names shortened). CI fails if a defense stops working.</figcaption>
+      </figure>
     </div>
-    <p class="quote">In the myth, Loki can't hurt Baldr himself, so he puts a mistletoe dart in blind Höðr's hand. Here, Loki can't reach Baldr's vault himself, so he uses Höðr's leaked password-like key, and the "mistletoe" is one permission too many.</p>
+    <blockquote>In the myth, Loki can't hurt Baldr himself, so he puts a mistletoe dart in blind Höðr's hand. Here, Loki can't reach Baldr's vault himself, so he uses Höðr's leaked key, and the mistletoe is one permission too many.<cite>The premise</cite></blockquote>
   </div>
 </section>
 
-<section>
+<section id="cast">
   <div class="wrap">
-    <div class="kicker">The cast</div>
+    <div class="eyebrow"><span class="rune">ᛗ</span>The cast</div>
     <h2>Every god has a job</h2>
     <p class="lead">Each character is one real cloud security job, with the industry tool it stands in for.</p>
-    <div class="grid4">
-      <div class="card god"><div class="role">Gatekeeper</div><h3>Heimdall</h3><p>Checks every Terraform change before deploy and blocks risky ones.</p><div class="eq">≈ Checkov · tfsec · OPA</div></div>
-      <div class="card god"><div class="role">The law</div><h3>Tyr</h3><p>19 security rules, each mapped to an AWS Security Hub / CIS control and NIST.</p><div class="eq">≈ policy as code</div></div>
-      <div class="card god"><div class="role">Seer</div><h3>Frigg</h3><p>Knows every fate: maps every way an identity could become admin, and the one permission to remove.</p><div class="eq">≈ attack-path analysis · PMapper</div></div>
-      <div class="card god"><div class="role">The chain</div><h3>Gleipnir</h3><p>Seven organization guardrails (SCPs) and a resource control policy, tested on the real audit log before they're rolled out.</p><div class="eq">≈ AWS Organizations SCPs</div></div>
-      <div class="card god"><div class="role">Judge</div><h3>Forseti</h3><p>Decides, like AWS does, whether any call is allowed: the engine behind Frigg and Gleipnir.</p><div class="eq">≈ IAM policy simulator</div></div>
-      <div class="card god"><div class="role">Scout</div><h3>Huginn</h3><p>Scans the live account and finds anything changed by hand.</p><div class="eq">≈ AWS Config · Wiz</div></div>
-      <div class="card god"><div class="role">Memory</div><h3>Muninn</h3><p>Reads the audit log and detects attacks, step by step.</p><div class="eq">≈ GuardDuty · a SIEM</div></div>
-      <div class="card god"><div class="role">Protector</div><h3>Thor</h3><p>Locks the attacker out, repairs defenses, proves it worked, and reverts risky console changes on his own.</p><div class="eq">≈ SOAR · Lambda responders</div></div>
-      <div class="card god"><div class="role">Wisdom</div><h3>Mimir</h3><p>Restores every file from S3 versions and checks each one's fingerprint.</p><div class="eq">≈ AWS Backup</div></div>
-      <div class="card god"><div class="role">Messenger</div><h3>Ratatoskr</h3><p>Writes down every API call in the AWS audit-log format.</p><div class="eq">≈ CloudTrail</div></div>
-      <div class="card god"><div class="role">Fate</div><h3>The Norns</h3><p>Write the postmortem and grade the account against CIS and NIST, with a hashed evidence pack.</p><div class="eq">≈ Audit Manager · Security Hub</div></div>
-      <div class="card god"><div class="role">The test</div><h3>Ragnarök</h3><p>Runs six different attacks on a fresh Asgard and scores every defense: did it see it coming, stop it, catch it?</p><div class="eq">≈ Stratus Red Team · purple teaming</div></div>
-      <div class="card god villain"><div class="role">Attacker</div><h3>Loki</h3><p>Scrapes a key from a public repo and turns it into a full account takeover in 8 steps.</p><div class="eq">≈ red team · MITRE ATT&amp;CK</div></div>
+    <div class="cast">
+      <div class="card god"><span class="rune">ᚺ</span><span class="role">Gatekeeper</span><h3>Heimdall</h3><p>Checks every Terraform change before deploy and blocks risky ones. Also a GitHub Action for your repo.</p><div class="eq">≈ Checkov · tfsec · OPA</div></div>
+      <div class="card god"><span class="rune">ᛏ</span><span class="role">The law</span><h3>Tyr</h3><p>19 security rules, each mapped to an AWS Security Hub / CIS control and NIST.</p><div class="eq">≈ policy as code</div></div>
+      <div class="card god"><span class="rune">ᚠ</span><span class="role">Seer</span><h3>Frigg</h3><p>Knows every fate: maps every way an identity could become admin, and the one permission to remove.</p><div class="eq">≈ attack-path analysis · PMapper</div></div>
+      <div class="card god"><span class="rune">ᚷ</span><span class="role">The chain</span><h3>Gleipnir</h3><p>Seven organization guardrails (SCPs) and a resource control policy, tested on the real audit log before rollout.</p><div class="eq">≈ AWS Organizations SCPs · RCPs</div></div>
+      <div class="card god"><span class="rune">ᛞ</span><span class="role">Judge</span><h3>Forseti</h3><p>Decides, like AWS does, whether any call is allowed: the engine behind Frigg and Gleipnir.</p><div class="eq">≈ IAM policy simulator</div></div>
+      <div class="card god"><span class="rune">ᚢ</span><span class="role">Scout</span><h3>Huginn</h3><p>Scans the live account and finds anything changed by hand.</p><div class="eq">≈ AWS Config · Wiz</div></div>
+      <div class="card god"><span class="rune">ᛗ</span><span class="role">Memory</span><h3>Muninn</h3><p>Reads the audit log and detects attacks, step by step, with fifteen ATT&amp;CK-mapped rules.</p><div class="eq">≈ GuardDuty · a SIEM</div></div>
+      <div class="card god"><span class="rune">ᚦ</span><span class="role">Protector</span><h3>Thor</h3><p>Locks the attacker out, repairs defenses, proves it worked, and reverts risky console changes on his own.</p><div class="eq">≈ SOAR · Lambda responders</div></div>
+      <div class="card god"><span class="rune">ᛇ</span><span class="role">Wisdom</span><h3>Mimir</h3><p>Restores every file from S3 versions and checks each one's fingerprint.</p><div class="eq">≈ AWS Backup</div></div>
+      <div class="card god"><span class="rune">ᛉ</span><span class="role">Messenger</span><h3>Ratatoskr</h3><p>Writes down every API call in the AWS audit-log format.</p><div class="eq">≈ CloudTrail</div></div>
+      <div class="card god"><span class="rune">ᚾ</span><span class="role">Fate</span><h3>The Norns</h3><p>Write the postmortem and grade the account against CIS and NIST, with a hashed evidence pack.</p><div class="eq">≈ Audit Manager · Security Hub</div></div>
+      <div class="card god test"><span class="rune">ᚱ</span><span class="role">The test</span><h3>Ragnarök</h3><p>Runs six different attacks on a fresh Asgard and scores every defense: did it see it coming, stop it, catch it?</p><div class="eq">≈ Stratus Red Team · purple teaming</div></div>
+      <div class="card god villain"><span class="rune">ᛚ</span><span class="role">Attacker</span><h3>Loki</h3><p>Scrapes a key from a public repo and turns it into a full account takeover in eight steps.</p><div class="eq">≈ red team · MITRE ATT&amp;CK</div></div>
     </div>
   </div>
 </section>
 
 <section id="saga">
   <div class="wrap">
-    <div class="kicker">The saga</div>
-    <h2>Eleven acts, one command</h2>
-    <p class="lead"><code>bifrost saga</code> runs all of this in about two minutes, then draws the dashboard.</p>
+    <div class="eyebrow"><span class="rune">ᛒ</span>The saga · <code style="font-size:11px">bifrost saga</code></div>
+    <h2>Eleven acts, one command, two minutes</h2>
+    <p class="lead">It builds the account, attacks it, defends it and writes everything down, then draws <a href="reports/dashboard.html">the dashboard</a>.</p>
     <div class="saga">
-      <div class="step"><div class="num">1</div><div class="body"><h3>Heimdall guards the bridge <span>· the gate</span></h3><p>Loki opens a pull request: "quick partner share + CI access (urgent, pls approve)". It hides a public bucket, SSH open to the internet, and a role any GitHub repo could use with full admin. Heimdall blocks it, pointing at the exact lines, and shows the new attack path it opens: <b>any repository on GitHub → admin</b>.</p><span class="chip">Terraform</span><span class="chip">policy as code</span><span class="chip">attack paths</span><span class="chip">SARIF → GitHub</span></div></div>
-      <div class="step"><div class="num">2</div><div class="body"><h3>Bifröst opens <span>· deploy</span></h3><p>The clean code is deployed: a private network, an encrypted vault, an audit trail, an encryption key, alert rules, and a CI role that uses no stored passwords and can only create roles inside a fence (a permissions boundary).</p><span class="chip">VPC</span><span class="chip">S3</span><span class="chip">KMS</span><span class="chip">CloudTrail</span><span class="chip">OIDC</span></div></div>
-      <div class="step"><div class="num">3</div><div class="body"><h3>Freyr gets to work <span>· the app</span></h3><p>The app stores 12 customer records with short-lived role credentials (no keys to leak) and keeps a fingerprint (SHA-256) of each one. Höðr, an engineer, has a normal day from the office network, then backs up his laptop settings to a public GitHub repo. His AWS key is in there.</p><span class="chip">EC2 role</span></div></div>
-      <div class="step"><div class="num">4</div><div class="body"><h3>Huginn flies out, Frigg sees ahead <span>· posture + attack paths</span></h3><p>The scout warns that Höðr's old user was made by hand and isn't in the code. Frigg goes further: <b>whoever holds Höðr's key can make themselves admin</b>, and names the one permission to delete. The fix sits in a backlog…</p><span class="chip">CSPM</span><span class="chip">drift</span><span class="chip">attack-path analysis</span></div></div>
-      <div class="step loki"><div class="num">5</div><div class="body"><h3>Loki strikes <span>· the attack</span></h3><p>A bot scraping GitHub finds Höðr's key. Loki walks exactly the path Frigg predicted: he looks around, makes himself admin, turns off the audit trail, creates a hidden backdoor user, steals all 12 records, encrypts them for ransom, and tries to delete the encryption key.</p><span class="chip">MITRE ATT&amp;CK · 8 techniques</span></div></div>
-      <div class="step"><div class="num">6</div><div class="body"><h3>Muninn remembers <span>· detect</span></h3><p>Every step was recorded. Muninn's rules raise 11 alerts and join them into one incident, even though Loki used two different identities.</p><span class="chip">detection engineering</span><span class="chip">EventBridge</span></div></div>
-      <div class="step"><div class="num">7</div><div class="body"><h3>Thor answers <span>· respond</span></h3><p>Save the evidence. Lock both identities out. Restart the audit trail. Save the encryption key. Then try Loki's keys again: every attempt is <b>denied</b>. Only then delete the backdoor.</p><span class="chip">incident response</span><span class="chip">automation</span></div></div>
-      <div class="step"><div class="num">8</div><div class="body"><h3>Mimir restores <span>· recover</span></h3><p>The vault kept every old version of every file. Mimir puts the right versions back and checks every fingerprint: 12 of 12 match. Nothing lost.</p><span class="chip">S3 versioning</span><span class="chip">RPO 0</span></div></div>
-      <div class="step"><div class="num">9</div><div class="body"><h3>Gleipnir is forged <span>· prevent</span></h3><p>Seven organization guardrails are tested against <em>every</em> action in the audit log: they would have stopped 45 of Loki's 46 calls (the last one can't be blocked by anyone) and broken 0 of 378 normal ones. Safe to roll out.</p><span class="chip">SCPs</span><span class="chip">IAM policy engine</span></div></div>
-      <div class="step"><div class="num">10</div><div class="body"><h3>Huginn checks again <span>· verify</span></h3><p>On-call opens SSH to the whole internet "just for a minute". A real-time rule fires and the change is reverted automatically. Terraform confirms the account matches its code; no attack paths left; score back to 100.</p><span class="chip">auto-remediation</span></div></div>
-      <div class="step"><div class="num">11</div><div class="body"><h3>The Norns write it down <span>· govern</span></h3><p>A blameless postmortem, a CIS v3.0.0 and NIST 800-53 compliance report where every control points at its evidence, and a fingerprinted evidence pack an auditor can re-check.</p><span class="chip">compliance as code</span></div></div>
+      <div class="act"><div class="num"><span class="rune">ᚺ</span></div><div class="card body"><div class="meta">Act 01 · <b>Heimdall</b> · the gate</div><h3>Heimdall guards the bridge</h3><p>Loki opens a pull request: "quick partner share + CI access (urgent, pls approve)". It hides a public bucket, SSH open to the internet, and a role any GitHub repo could use with full admin. Heimdall blocks it, pointing at the exact lines, and shows the new attack path it opens: <b>any repository on GitHub → admin</b>.</p><div class="chips"><span class="chip">Terraform</span><span class="chip">policy as code</span><span class="chip">attack paths</span><span class="chip">SARIF → GitHub</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᛒ</span></div><div class="card body"><div class="meta">Act 02 · <b>Bifröst</b> · deploy</div><h3>The bridge opens</h3><p>The clean code is deployed: a private network, an encrypted vault, an audit trail, an encryption key, alert rules, and a CI role that uses no stored passwords and can only create roles inside a fence (a permissions boundary).</p><div class="chips"><span class="chip">VPC</span><span class="chip">S3</span><span class="chip">KMS</span><span class="chip">CloudTrail</span><span class="chip">OIDC</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᛜ</span></div><div class="card body"><div class="meta">Act 03 · <b>Freyr</b> · the app</div><h3>Freyr gets to work</h3><p>The app stores 12 customer records with short-lived role credentials (no keys to leak) and keeps a fingerprint (SHA-256) of each one. Höðr, an engineer, has a normal day from the office network, then backs up his laptop settings to a public GitHub repo. His AWS key is in there.</p><div class="chips"><span class="chip">EC2 role</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᚠ</span></div><div class="card body"><div class="meta">Act 04 · <b>Huginn &amp; Frigg</b> · predict</div><h3>The scout flies out, the seer looks ahead</h3><p>Huginn warns that Höðr's old user was made by hand and isn't in the code. Frigg goes further: <b>whoever holds Höðr's key can make themselves admin</b>, and names the one permission to delete. The fix sits in a backlog…</p><div class="chips"><span class="chip">CSPM</span><span class="chip">drift</span><span class="chip">attack-path analysis</span></div></div></div>
+      <div class="act loki"><div class="num"><span class="rune">ᛚ</span></div><div class="card body"><div class="meta">Act 05 · <b>Loki</b> · the attack</div><h3>Loki strikes</h3><p>A bot scraping GitHub finds Höðr's key. Loki walks exactly the path Frigg predicted: he looks around, makes himself admin, turns off the audit trail, creates a hidden backdoor user, steals all 12 records, encrypts them for ransom, and tries to delete the encryption key.</p><div class="chips"><span class="chip">MITRE ATT&amp;CK · 8 techniques</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᛗ</span></div><div class="card body"><div class="meta">Act 06 · <b>Muninn</b> · detect</div><h3>Muninn remembers</h3><p>Every step was recorded. Muninn's rules raise 11 alerts and join them into one incident, even though Loki used two different identities.</p><div class="chips"><span class="chip">detection engineering</span><span class="chip">EventBridge</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᚦ</span></div><div class="card body"><div class="meta">Act 07 · <b>Thor</b> · respond</div><h3>Thor answers</h3><p>Save the evidence. Lock both identities out. Restart the audit trail. Save the encryption key. Then try Loki's keys again: every attempt is <b>denied</b>. Only then delete the backdoor.</p><div class="chips"><span class="chip">incident response</span><span class="chip">automation</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᛇ</span></div><div class="card body"><div class="meta">Act 08 · <b>Mimir</b> · recover</div><h3>Mimir restores</h3><p>The vault kept every old version of every file. Mimir puts the right versions back and checks every fingerprint: 12 of 12 match. Nothing lost.</p><div class="chips"><span class="chip">S3 versioning</span><span class="chip">RPO 0</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᚷ</span></div><div class="card body"><div class="meta">Act 09 · <b>Gleipnir</b> · prevent</div><h3>The chain is forged</h3><p>Seven organization guardrails are tested against <em>every</em> action in the audit log: they would have stopped 45 of Loki's 46 calls (the last one can't be blocked by anyone) and broken 0 of 378 normal ones. Safe to roll out.</p><div class="chips"><span class="chip">SCPs</span><span class="chip">IAM policy engine</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᚢ</span></div><div class="card body"><div class="meta">Act 10 · <b>Huginn</b> · verify</div><h3>Huginn checks again</h3><p>On-call opens SSH to the whole internet "just for a minute". A real-time rule fires and the change is reverted automatically. Terraform confirms the account matches its code; no attack paths left; score back to 100.</p><div class="chips"><span class="chip">auto-remediation</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᚾ</span></div><div class="card body"><div class="meta">Act 11 · <b>The Norns</b> · govern</div><h3>The Norns write it down</h3><p>A blameless postmortem, a CIS v3.0.0 and NIST 800-53 compliance report where every control points at its evidence, and a fingerprinted evidence pack an auditor can re-check.</p><div class="chips"><span class="chip">compliance as code</span></div></div></div>
     </div>
   </div>
 </section>
 
-<section>
+<section id="defense">
   <div class="wrap">
-    <div class="kicker">Attack vs. defense</div>
+    <div class="eyebrow"><span class="rune">ᛗ</span>Attack vs. defense</div>
     <h2>Every move Loki made, caught</h2>
+    <div class="table-wrap site-table">
     <table class="atk">
-      <tr><th>Loki's move</th><th>What it means</th><th>Caught by</th></tr>
+      <tr><th>Tactic</th><th>Loki's move</th><th>Caught by</th></tr>
       <tr><td>Credential access</td><td>A bot scrapes Höðr's public dotfiles for AWS keys</td><td>Outside AWS: secret scanning with push protection is the fix</td></tr>
-      <tr><td>Initial access</td><td>Logs in with Höðr's leaked key from the internet</td><td>MUN-01 key used from a new external IP</td></tr>
-      <tr><td>Discovery</td><td>Probes what the key can do; four calls are denied</td><td>MUN-02 burst of access-denied errors</td></tr>
-      <tr><td>Privilege escalation</td><td>Writes himself an "allow everything" policy</td><td>MUN-03 admin granted (real-time rule too)</td></tr>
-      <tr><td>Defense evasion</td><td>Turns off CloudTrail</td><td>MUN-04 logging stopped (real-time rule too)</td></tr>
-      <tr><td>Persistence</td><td>Creates a backdoor admin user with its own key</td><td>MUN-05 user created outside the pipeline</td></tr>
-      <tr><td>Collection</td><td>Downloads all 12 customer records</td><td>MUN-06 bulk read from outside the network</td></tr>
-      <tr><td>Impact</td><td>Encrypts the files and leaves a ransom note</td><td>MUN-07 mass overwrite (ransomware)</td></tr>
-      <tr><td>Impact</td><td>Schedules the encryption key for deletion</td><td>MUN-08 KMS key deletion (real-time rule too)</td></tr>
+      <tr><td>Initial access</td><td>Logs in with Höðr's leaked key from the internet</td><td><span class="m">MUN-01</span> key used from a new external IP</td></tr>
+      <tr><td>Discovery</td><td>Probes what the key can do; four calls are denied</td><td><span class="m">MUN-02</span> burst of access-denied errors</td></tr>
+      <tr><td>Privilege escalation</td><td>Writes himself an "allow everything" policy</td><td><span class="m">MUN-03</span> admin granted, also in real time</td></tr>
+      <tr><td>Defense evasion</td><td>Turns off CloudTrail</td><td><span class="m">MUN-04</span> logging stopped, also in real time</td></tr>
+      <tr><td>Persistence</td><td>Creates a backdoor admin user with its own key</td><td><span class="m">MUN-05</span> user created outside the pipeline</td></tr>
+      <tr><td>Collection</td><td>Downloads all 12 customer records</td><td><span class="m">MUN-06</span> bulk read from outside the network</td></tr>
+      <tr><td>Impact</td><td>Encrypts the files and leaves a ransom note</td><td><span class="m">MUN-07</span> mass overwrite (ransomware)</td></tr>
+      <tr><td>Impact</td><td>Schedules the encryption key for deletion</td><td><span class="m">MUN-08</span> KMS key deletion, also in real time</td></tr>
     </table>
+    </div>
   </div>
 </section>
 
 <section id="ragnarok">
   <div class="wrap">
-    <div class="kicker">Proof, not promises</div>
+    <div class="eyebrow"><span class="rune">ᚱ</span>Proof, not promises</div>
     <h2>Ragnarök: does any of it actually work?</h2>
-    <p class="lead">One attack that the defenses were built for proves little. <code>bifrost ragnarok</code> plants six different weaknesses in a fresh Asgard, launches six different attacks between ordinary everyday traffic, and grades every defense on the recording: did Frigg <b>see it coming</b>, would the guardrails <b>stop it</b>, did Muninn <b>catch it</b> before the attacker got what they came for, and did anything fire on normal work by mistake? It grades the same recording twice: with the defenses from the previous version and with today's.</p>
+    <p class="lead">One attack that the defenses were built for proves little. <code>bifrost ragnarok</code> plants six different weaknesses in a fresh Asgard, launches six different attacks between ordinary everyday traffic, and grades every defense on the recording: did Frigg <b>see it coming</b>, would the guardrails <b>stop it</b>, did Muninn <b>catch it</b> before the attacker got what they came for, and did anything fire on normal work by mistake? It grades the same recording twice: with the previous release's defenses and with today's.</p>
     <div class="stats">
-      <div class="stat"><b>4 → 6 / 6</b><span>attacks the guardrails stop before the attacker reaches the goal</span></div>
-      <div class="stat"><b>4 → 6 / 6</b><span>attacks detected (3 → 6 caught <em>before</em> the goal)</span></div>
-      <div class="stat"><b>0</b><span>false alarms on normal traffic, and 0 normal calls the guardrails would break</span></div>
+      <div class="card stat"><b><span class="was">4</span><span class="arrow">→</span>6/6</b><span>attacks the guardrails stop before the attacker reaches the goal</span></div>
+      <div class="card stat"><b><span class="was">3</span><span class="arrow">→</span>6/6</b><span>attacks caught <em>before</em> the goal (4 → 6 caught at all)</span></div>
+      <div class="card stat"><b>0</b><span>false alarms on normal traffic, and 0 normal calls the guardrails would break</span></div>
     </div>
-    <table class="atk" style="margin-top:22px">
+    <div class="table-wrap site-table">
+    <table>
       <tr><th>Attack</th><th>What the old defenses missed</th><th>What closed it</th></tr>
       <tr><td>Stolen app credentials (SSRF) used from a laptop</td><td>Nothing stopped them; only noticed at the bulk download</td><td>A guardrail that keeps instance credentials inside their own network, and a detection for them leaving it</td></tr>
       <tr><td>Bucket policy rewritten to share the vault with an outside account</td><td>Neither stopped nor seen</td><td>Bucket policies only through the pipeline, an RCP so outsiders can't read even if one slips through, and a real-time alert</td></tr>
       <tr><td>Contractor adds themself to the app role's trust policy</td><td>Stopped, but never seen</td><td>Real-time alert on trust changes, and on people using the app's role</td></tr>
       <tr><td>Security alarms switched off first</td><td>Seen only two steps later</td><td>A detection on the alarms themselves, which fires on the first move</td></tr>
     </table>
-    <p class="quote">The first run also caught two bugs: the new alert forwarder would have been blocked by an old guardrail, and the policy engine let someone into a role whose trust policy never named them. Both fixed before anything shipped. Every pull request now re-runs Ragnarök, and fails if a defense stops working.</p>
-    <p style="margin-top:22px"><a class="btn primary" href="reports/ragnarok.html">Open the scorecard from the latest run →</a></p>
+    </div>
+    <blockquote>The first run also caught two bugs: the new alert forwarder would have been blocked by an old guardrail, and the policy engine let someone into a role whose trust policy never named them. Both fixed before anything shipped. Every pull request now re-runs Ragnarök, and fails if a defense stops working.<cite>What measuring found</cite></blockquote>
+    <p style="margin-top:36px"><a class="btn primary" href="reports/ragnarok.html">Open the scorecard from the latest run <span class="arrow">→</span></a></p>
   </div>
 </section>
 
-<section>
+<section id="result">
   <div class="wrap">
-    <div class="kicker">The result (the saga)</div>
+    <div class="eyebrow"><span class="rune">ᛟ</span>The result of the saga</div>
     <h2>Asgard stands</h2>
     <div class="stats">
-      <div class="stat"><b>1 / 1</b><span>predicted attack path that Loki then walked</span></div>
-      <div class="stat"><b>11 → 1</b><span>alerts joined into a single incident with the full story</span></div>
-      <div class="stat"><b>&lt; 1 s</b><span>from detection to the attacker being locked out (proven)</span></div>
-      <div class="stat"><b>12 / 12</b><span>files restored, every fingerprint checked</span></div>
-      <div class="stat"><b>45 / 46</b><span>attack calls the guardrails stop, with 0 normal calls broken</span></div>
-      <div class="stat"><b>97 → 100</b><span>security score before the attack → after the cleanup</span></div>
+      <div class="card stat"><b>1/1</b><span>predicted attack path that Loki then walked</span></div>
+      <div class="card stat"><b>11<span class="arrow">→</span>1</b><span>alerts joined into a single incident with the full story</span></div>
+      <div class="card stat"><b>&lt;1 s</b><span>from detection to the attacker being locked out, proven by retrying the keys</span></div>
+      <div class="card stat"><b>12/12</b><span>files restored, every fingerprint checked</span></div>
+      <div class="card stat"><b>45/46</b><span>attack calls the guardrails stop, with 0 normal calls broken</span></div>
+      <div class="card stat"><b><span class="was">97</span><span class="arrow">→</span>100</b><span>security score before the attack → after the cleanup</span></div>
     </div>
-    <p style="margin-top:22px"><a class="btn primary" href="dashboard.html">Open the dashboard from the latest run →</a> &nbsp; <a href="reports/postmortem.md">Read the postmortem</a></p>
+    <p style="margin-top:36px"><a class="btn primary" href="reports/dashboard.html">Open the dashboard from the latest run <span class="arrow">→</span></a> &nbsp; <a class="btn" href="reports/postmortem.md">Read the postmortem</a></p>
   </div>
 </section>
 
-<section>
+<section id="honest">
   <div class="wrap">
-    <div class="kicker">Honest by design</div>
+    <div class="eyebrow"><span class="rune">ᛞ</span>Honest by design</div>
     <h2>What's real, what's pretend</h2>
     <div class="two">
-      <div class="card"><h3>Real</h3><ul>
+      <div class="card"><h3><span class="sev pass">real</span></h3><ul>
         <li>Terraform code that deploys to real AWS unchanged</li>
         <li>Every API call is signed and checked by IAM. "Access denied" really is denied</li>
         <li>Audit records in the real CloudTrail format: the rules run on real AWS logs too</li>
         <li>S3 versions, encryption key states, alert rules</li>
         <li>CI on every push: 71 tests including the full saga, the Ragnarök scorecard as a regression gate, a security gate, CodeQL, secret and dependency scans, an image scan with an SBOM, signed build provenance</li>
       </ul></div>
-      <div class="card"><h3>Pretend</h3><ul>
+      <div class="card pretend"><h3><span class="sev info">pretend</span></h3><ul>
         <li>AWS itself: a local emulator (moto), so the attack is safe and free</li>
         <li>CloudTrail's recorder: a small proxy writes the same records</li>
         <li>The customers: synthetic names and data</li>
@@ -249,27 +250,59 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:14px;border-top:1px solid 
   </div>
 </section>
 
-<section>
+<section id="use">
   <div class="wrap">
-    <div class="kicker">Try it</div>
-    <h2>Run the saga yourself</h2>
+    <div class="eyebrow"><span class="rune">ᚺ</span>Use it</div>
+    <h2>Run the saga, or guard your own bridge</h2>
     <p class="lead">You need Python and Terraform. No AWS account.</p>
-<pre>git clone https://github.com/danielguillaumont/bifrost && cd bifrost
-python -m venv .venv && . .venv/bin/activate
+    <div class="use">
+      <div class="card">
+        <h3>Run it on your laptop</h3>
+        <p>About two minutes for the saga, a minute for the scorecard.</p>
+        <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>shell</span></div>
+<pre>git clone https://github.com/danielguillaumont/bifrost
+cd bifrost && python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-bifrost saga          # then open runtime/reports/index.html
-bifrost ragnarok      # the scorecard: runtime/reports/ragnarok.html</pre>
-    <p class="lead">Or point the same tools at real AWS: <code>bifrost muninn cloudtrail/*.json.gz</code> reads a real audit log, and <code>bifrost huginn --live</code> scans a real account read-only.</p>
-    <p class="lead">Or put Heimdall on your own Terraform repo. It plans your code in the emulator (no AWS credentials), and comments on each pull request with only the risk <em>that change</em> adds, including new attack paths:</p>
-<pre>- uses: danielguillaumont/bifrost@main
-  with:
-    path: terraform/prod
-    fail-on: high</pre>
+bifrost saga       <span class="c-dim"># runtime/reports/dashboard.html</span>
+bifrost ragnarok   <span class="c-dim"># runtime/reports/ragnarok.html</span></pre></div>
+        <p>Or point the same tools at real AWS: <code>bifrost muninn cloudtrail/*.json.gz</code> reads a real audit log, and <code>bifrost huginn --live</code> scans a real account read-only.</p>
+      </div>
+      <div class="card">
+        <h3>Put Heimdall on your Terraform</h3>
+        <p>It plans your code in the emulator (no AWS credentials) and keeps one comment on each pull request with only the risk <em>that change</em> adds, including new attack paths.</p>
+        <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>.github/workflows/heimdall.yml</span></div>
+<pre><span class="c-dim">- uses:</span> <span class="c-acc">danielguillaumont/bifrost@main</span>
+  <span class="c-dim">with:</span>
+    <span class="c-dim">path:</span> terraform/prod
+    <span class="c-dim">fail-on:</span> high</pre></div>
+      </div>
+    </div>
   </div>
 </section>
 
+<section class="closing">
+  <div class="wrap">
+    <img src="assets/mark.svg" width="72" height="72" alt="">
+    <h2>Every defense, measured.</h2>
+    <p class="lead">Read the design notes for the why, the threat model for the limits, or the code for everything else.</p>
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/danielguillaumont/bifrost">View on GitHub <span class="arrow">↗</span></a>
+      <a class="btn" href="https://github.com/danielguillaumont/bifrost/blob/main/docs/DESIGN.md">Design notes</a>
+      <a class="btn" href="https://github.com/danielguillaumont/bifrost/blob/main/docs/THREAT_MODEL.md">Threat model</a>
+    </div>
+  </div>
+</section>
+</main>
+
 <footer>
-  <div class="wrap">Bifröst · Terraform · AWS · Python · GitHub Actions · Docker · <a href="https://github.com/danielguillaumont/bifrost">source on GitHub</a> · <a href="https://github.com/danielguillaumont/bifrost/blob/main/docs/DESIGN.md">design notes</a></div>
+  <div class="wrap">
+    <a class="logo" href="#top" style="font-size:15px"><img src="assets/mark.svg" width="20" height="20" alt="">Bifröst</a>
+    <span class="grow">Terraform · AWS · Python · GitHub Actions · Docker · MIT licensed</span>
+    <a href="reports/dashboard.html">Dashboard</a>
+    <a href="reports/ragnarok.html">Scorecard</a>
+    <a href="reports/compliance.md">Compliance</a>
+    <a href="https://github.com/danielguillaumont/bifrost">GitHub</a>
+  </div>
 </footer>
 </body>
 </html>

@@ -200,7 +200,7 @@ def cmd_verify_evidence(args) -> int:
 def cmd_report(args) -> int:
     reports = realm.Home.at(args.home).reports
     saga.write_reports(reports)
-    say(f"wrote {reports / 'postmortem.md'} and {reports / 'index.html'}")
+    say(f"wrote {reports / 'postmortem.md'} and {reports / 'dashboard.html'}")
     return 0
 
 

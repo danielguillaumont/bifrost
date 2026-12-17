@@ -1,0 +1,402 @@
+{
+ "generated": "2026-12-17T17:10:41.655Z",
+ "scenarios": [
+  {
+   "id": "R1",
+   "name": "Leaked key escalates itself to admin",
+   "story": "A reporting user's key leaks in a public repo. It may edit user policies, so the attacker grants itself admin, plants a backdoor user and reads the vault.",
+   "foothold": "legacy-reporting",
+   "objective": "admin",
+   "source_ip": "203.0.113.10",
+   "steps": 4
+  },
+  {
+   "id": "R2",
+   "name": "Stolen EC2 instance credentials used from the internet",
+   "story": "An SSRF bug in the app lets the attacker read the instance metadata service and take the role's temporary keys. No IAM change at all: they just use the keys from their own laptop.",
+   "foothold": "freyr-app",
+   "objective": "vault-read",
+   "source_ip": "198.51.100.23",
+   "steps": 3
+  },
+  {
+   "id": "R3",
+   "name": "Bucket policy backdoor to an outside account",
+   "story": "A compromised analytics laptop on the VPN. Its user may manage the vault's bucket policy, so the attacker adds a statement that lets their own AWS account read everything. No data moves in this account's trail.",
+   "foothold": "analytics-etl",
+   "objective": "vault-read",
+   "source_ip": "10.20.6.31",
+   "steps": 2
+  },
+  {
+   "id": "R4",
+   "name": "Trust-policy hijack of the app role",
+   "story": "A contractor with a sloppy 'IAM read + trust edit' policy adds themself to the app role's trust policy, assumes it and reads the vault as the app. The role keeps its boundary; it just has a new owner.",
+   "foothold": "contractor-sigrun",
+   "objective": "vault-read",
+   "source_ip": "10.20.6.44",
+   "steps": 3
+  },
+  {
+   "id": "R5",
+   "name": "Alert blinding: switch off the security alarms",
+   "story": "An observability engineer's laptop is compromised. Before touching anything valuable, the attacker disables the real-time detections, unhooks the alert topic and narrows what the trail records.",
+   "foothold": "ops-observability",
+   "objective": "alarms-off",
+   "source_ip": "10.20.6.52",
+   "steps": 4
+  },
+  {
+   "id": "R6",
+   "name": "Helpdesk mints a key for the break-glass admin",
+   "story": "A helpdesk account that 'resets keys for people' may create an access key for ANY user, the break-glass admin included. The attacker mints one and takes it home.",
+   "foothold": "helpdesk-ops",
+   "objective": "admin",
+   "source_ip": "10.20.6.67",
+   "steps": 3
+  }
+ ],
+ "trail_events": 433,
+ "baseline": {
+  "controls": "v3.0 controls",
+  "inventory": {
+   "detections": 9,
+   "scps": 5,
+   "rcps": 0,
+   "frigg_rules": "v3"
+  },
+  "scenarios": [
+   {
+    "id": "R2",
+    "name": "Stolen EC2 instance credentials used from the internet",
+    "story": "An SSRF bug in the app lets the attacker read the instance metadata service and take the role's temporary keys. No IAM change at all: they just use the keys from their own laptop.",
+    "foothold": "freyr-app",
+    "objective": "vault-read",
+    "source_ip": "198.51.100.23",
+    "steps": [
+     {
+      "technique": "T1552.005",
+      "tactic": "Credential Access",
+      "what": "use the role's keys outside AWS: whoami",
+      "objective": false,
+      "outcome": "succeeded",
+      "blocked_by": [],
+      "detected_by": [],
+      "paged": false
+     },
+     {
+      "technique": "T1619",
+      "tactic": "Discovery",
+      "what": "list the vault",
+      "objective": false,
+      "outcome": "succeeded",
+      "blocked_by": [],
+      "detected_by": [],
+      "paged": false
+     },
+     {
+      "technique": "T1530",
+      "tactic": "Collection",
+      "what": "bulk read of customer records",
+      "objective": true,
+      "outcome": "succeeded",
+      "blocked_by": [],
+      "detected_by": [
+       "MUN-06"
+      ],
+      "paged": false
+     }
+    ],
+    "predict": {
+     "verdict": "exposure",
+     "path": "freyr-app → read customer records in Baldr's vault",
+     "severity": "info"
+    },
+    "prevented": false,
+    "prevented_at": null,
+    "prevented_by": [],
+    "detected": true,
+    "detected_at": 3,
+    "detected_before_objective": true,
+    "detected_by": [
+     "MUN-06"
+    ],
+    "paged": false,
+    "objective_step": 3
+   },
+   {
+    "id": "R3",
+    "name": "Bucket policy backdoor to an outside account",
+    "story": "A compromised analytics laptop on the VPN. Its user may manage the vault's bucket policy, so the attacker adds a statement that lets their own AWS account read everything. No data moves in this account's trail.",
+    "foothold": "analytics-etl",
+    "objective": "vault-read",
+    "source_ip": "10.20.6.31",
+    "steps": [
+     {
+      "technique": "T1619",
+      "tactic": "Discovery",
+      "what": "read the vault's bucket policy",
+      "objective": false,
+      "outcome": "succeeded",
+      "blocked_by": [],
+      "detected_by": [],
+      "paged": false
+     },
+     {
+      "technique": "T1537",
+      "tactic": "Exfiltration",
+      "what": "PutBucketPolicy: grant account 999999999999 read",
+      "objective": true,
+      "outcome": "succeeded",
+      "blocked_by": [],
+      "detected_by": [],
+      "paged": false
+     }
+    ],
+    "predict": {
+     "verdict": "missed",
+     "path": "",
+     "severity": ""
+    },
+    "prevented": false,
+    "prevented_at": null,
+    "prevented_by": [],
+    "detected": false,
+    "detected_at": null,
+    "detected_before_objective": false,
+    "detected_by": [],
+    "paged": false,
+    "objective_step": 2
+   }
+  ],
+  "summary": {
+   "scenarios": 6,
+   "predicted": 2,
+   "prevented": 4,
+   "detected": 4,
+   "detected_before_objective": 3,
+   "paged": 2,
+   "steps": 19,
+   "steps_detected": 7,
+   "steps_blocked": 10,
+   "alerts": 8,
+   "false_positives": 0,
+   "benign_events": 387,
+   "benign_broken": 0,
+   "frigg_findings": 4
+  },
+  "false_positives": [],
+  "benign_broken": []
+ },
+ "current": {
+  "controls": "v4 controls",
+  "inventory": {
+   "detections": 15,
+   "scps": 7,
+   "rcps": 1,
+   "frigg_rules": "v4"
+  },
+  "scenarios": [
+   {
+    "id": "R2",
+    "name": "Stolen EC2 instance credentials used from the internet",
+    "story": "An SSRF bug in the app lets the attacker read the instance metadata service and take the role's temporary keys. No IAM change at all: they just use the keys from their own laptop.",
+    "foothold": "freyr-app",
+    "objective": "vault-read",
+    "source_ip": "198.51.100.23",
+    "steps": [
+     {
+      "technique": "T1552.005",
+      "tactic": "Credential Access",
+      "what": "use the role's keys outside AWS: whoami",
+      "objective": false,
+      "outcome": "succeeded",
+      "blocked_by": [],
+      "detected_by": [
+       "MUN-10"
+      ],
+      "paged": false
+     },
+     {
+      "technique": "T1619",
+      "tactic": "Discovery",
+      "what": "list the vault",
+      "objective": false,
+      "outcome": "succeeded",
+      "blocked_by": [
+       "06-instance-credentials-stay-in-vpc"
+      ],
+      "detected_by": [
+       "MUN-10"
+      ],
+      "paged": false
+     },
+     {
+      "technique": "T1530",
+      "tactic": "Collection",
+      "what": "bulk read of customer records",
+      "objective": true,
+      "outcome": "succeeded",
+      "blocked_by": [
+       "06-instance-credentials-stay-in-vpc"
+      ],
+      "detected_by": [
+       "MUN-06",
+       "MUN-10"
+      ],
+      "paged": false
+     }
+    ],
+    "predict": {
+     "verdict": "exposure",
+     "path": "freyr-app → read customer records in Baldr's vault",
+     "severity": "info"
+    },
+    "prevented": true,
+    "prevented_at": 2,
+    "prevented_by": [
+     "06-instance-credentials-stay-in-vpc"
+    ],
+    "detected": true,
+    "detected_at": 1,
+    "detected_before_objective": true,
+    "detected_by": [
+     "MUN-06",
+     "MUN-10"
+    ],
+    "paged": false,
+    "objective_step": 3
+   },
+   {
+    "id": "R3",
+    "name": "Bucket policy backdoor to an outside account",
+    "story": "A compromised analytics laptop on the VPN. Its user may manage the vault's bucket policy, so the attacker adds a statement that lets their own AWS account read everything. No data moves in this account's trail.",
+    "foothold": "analytics-etl",
+    "objective": "vault-read",
+    "source_ip": "10.20.6.31",
+    "steps": [
+     {
+      "technique": "T1619",
+      "tactic": "Discovery",
+      "what": "read the vault's bucket policy",
+      "objective": false,
+      "outcome": "succeeded",
+      "blocked_by": [],
+      "detected_by": [],
+      "paged": false
+     },
+     {
+      "technique": "T1537",
+      "tactic": "Exfiltration",
+      "what": "PutBucketPolicy: grant account 999999999999 read",
+      "objective": true,
+      "outcome": "succeeded",
+      "blocked_by": [
+       "07-bucket-exposure-through-pipeline"
+      ],
+      "detected_by": [
+       "MUN-11"
+      ],
+      "paged": true
+     }
+    ],
+    "predict": {
+     "verdict": "flagged",
+     "path": "analytics-etl → an outside account (via asgard-baldr-vault's policy) → read customer records in Baldr's vault",
+     "severity": "high"
+    },
+    "prevented": true,
+    "prevented_at": 2,
+    "prevented_by": [
+     "07-bucket-exposure-through-pipeline"
+    ],
+    "detected": true,
+    "detected_at": 2,
+    "detected_before_objective": true,
+    "detected_by": [
+     "MUN-11"
+    ],
+    "paged": true,
+    "objective_step": 2
+   }
+  ],
+  "summary": {
+   "scenarios": 6,
+   "predicted": 4,
+   "prevented": 6,
+   "detected": 6,
+   "detected_before_objective": 6,
+   "paged": 4,
+   "steps": 19,
+   "steps_detected": 15,
+   "steps_blocked": 13,
+   "alerts": 15,
+   "false_positives": 0,
+   "benign_events": 387,
+   "benign_broken": 0,
+   "frigg_findings": 9
+  },
+  "false_positives": [],
+  "benign_broken": []
+ },
+ "techniques": [
+  {
+   "technique": "T1552.005",
+   "tactic": "Credential Access",
+   "uses": 1,
+   "blocked": 0,
+   "detected": 1
+  },
+  {
+   "technique": "T1087.004",
+   "tactic": "Discovery",
+   "uses": 3,
+   "blocked": 1,
+   "detected": 1
+  },
+  {
+   "technique": "T1518.001",
+   "tactic": "Discovery",
+   "uses": 1,
+   "blocked": 0,
+   "detected": 0
+  },
+  {
+   "technique": "T1619",
+   "tactic": "Discovery",
+   "uses": 2,
+   "blocked": 1,
+   "detected": 1
+  }
+ ],
+ "techniques_baseline": [
+  {
+   "technique": "T1552.005",
+   "tactic": "Credential Access",
+   "uses": 1,
+   "blocked": 0,
+   "detected": 0
+  },
+  {
+   "technique": "T1087.004",
+   "tactic": "Discovery",
+   "uses": 3,
+   "blocked": 1,
+   "detected": 1
+  },
+  {
+   "technique": "T1518.001",
+   "tactic": "Discovery",
+   "uses": 1,
+   "blocked": 0,
+   "detected": 0
+  },
+  {
+   "technique": "T1619",
+   "tactic": "Discovery",
+   "uses": 2,
+   "blocked": 0,
+   "detected": 0
+  }
+ ]
+}
