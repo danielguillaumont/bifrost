@@ -1,6 +1,6 @@
 """Hliðskjálf: Odin's high seat, from which he can see all nine realms.
 
-Writes two things at the end of the saga:
+Writes two things at the end of the saga, from the JSON reports of the run:
   - postmortem.md   a blameless post-incident review, told by the three Norns:
                     Urðr (what happened), Verðandi (what we did), Skuld (what we will change)
   - index.html      a single-file dashboard of the whole run
@@ -12,20 +12,22 @@ from html import escape
 
 from . import muninn
 
-SEV_CLASS = {"critical": "crit", "high": "high", "medium": "med", "low": "low"}
+SEV_CLASS = {"critical": "crit", "high": "high", "medium": "med", "low": "low", "info": "low", "exception": "low"}
 
 ACTS = [
-    ("1", "Heimdall", "Gate", "Protect", "Terraform plans scanned before deploy"),
-    ("2", "Bifröst", "Deploy", "Protect", "terraform apply builds Asgard"),
-    ("3", "Freyr", "Workload", "Identify", "the app writes customer data"),
-    ("4", "Huginn", "Posture", "Identify", "live scan + drift vs Terraform"),
-    ("5", "Loki", "Attack", "Red team", "a leaked key becomes an account takeover"),
-    ("6", "Muninn", "Detect", "Detect", "CloudTrail detections → one incident"),
-    ("7", "Thor", "Respond", "Respond", "contain, repair, verify, eradicate"),
-    ("8", "Mimir", "Recover", "Recover", "restore from S3 versions, verify hashes"),
-    ("9", "Huginn", "Verify", "Identify", "no drift, posture back to 100"),
-    ("10", "Norns", "Learn", "Govern", "blameless postmortem"),
+    ("1", "Heimdall", "Protect", "Terraform plan: laws, attack paths, secrets"),
+    ("2", "Bifröst", "Protect", "terraform apply builds Asgard"),
+    ("3", "Freyr", "Identify", "the app writes customer data"),
+    ("4", "Huginn · Frigg", "Identify", "posture, drift, predicted attack paths"),
+    ("5", "Loki", "Red team", "a leaked key becomes an account takeover"),
+    ("6", "Muninn", "Detect", "CloudTrail detections → one incident"),
+    ("7", "Thor", "Respond", "contain, repair, verify, eradicate"),
+    ("8", "Mimir", "Recover", "restore from S3 versions, verify hashes"),
+    ("9", "Gleipnir", "Protect", "guardrails proven on the real trail"),
+    ("10", "Huginn", "Detect", "console change auto-fixed; no drift"),
+    ("11", "Norns", "Govern", "postmortem, compliance, evidence"),
 ]
+UNSEEN = {"T1552.001": "outside our walls (public GitHub): what push protection is for"}
 
 
 def _t(iso: str) -> str:
@@ -36,13 +38,20 @@ def _dur(seconds: float) -> str:
     return f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.2f} s"
 
 
+def _incident(r: dict) -> dict:
+    return next(i for i in r["muninn"]["incidents"] if i["id"] == r["thor"]["incident"])
+
+
 # --------------------------------------------------------------------------
 # Postmortem
 # --------------------------------------------------------------------------
 
-def postmortem(summary, inc, attack, response, rec, before, after) -> str:
-    d = summary["detect"]
+def postmortem(r: dict) -> str:
+    s, attack, response, rec = r["summary"], r["loki"], r["thor"], r["mimir"]
+    before, after, inc, g = r["huginn-before"], r["huginn-after"], _incident(r), r["gleipnir"]
+    d = s["detect"]
     by_tech = {a["technique"]: a for a in inc["alerts"]}
+    predicted = r["frigg-before"]["findings"][0] if r["frigg-before"]["findings"] else None
     lines = [
         f"# Post-incident review · {inc['id']} · {inc['title']}",
         "",
@@ -50,11 +59,14 @@ def postmortem(summary, inc, attack, response, rec, before, after) -> str:
         "",
         "## Summary",
         "",
-        f"An access key belonging to **hodr** (an engineer's IAM user created by hand, outside Terraform) leaked "
-        f"in a public dotfiles repository. An attacker used it from `{attack['attacker_ip']}` to escalate to admin through "
-        f"an over-broad `iam:PutUserPolicy` permission, stop CloudTrail, create a backdoor user, download "
-        f"{len(attack['objects_touched'])} customer records, overwrite them with ciphertext, and schedule the KMS key "
-        f"for deletion.",
+        f"An access key belonging to **hodr** (an engineer's IAM user created by hand, outside Terraform) was pushed to a "
+        f"public dotfiles repository. A scraper found it, and the attacker used it from `{attack['attacker_ip']}` to escalate "
+        f"to admin through an over-broad `iam:PutUserPolicy` permission, stop CloudTrail, create a backdoor user, download "
+        f"{len(attack['objects_touched'])} customer records, overwrite them with ciphertext, and schedule the KMS key for deletion.",
+        "",
+        (f"**The path was predicted.** Frigg's attack-path analysis flagged `{predicted['summary']}` "
+         f"({predicted['hops'][0]['via']}) the day before, and named the statement to remove "
+         f"(`{predicted['hops'][0]['grant']}`). The attacker walked exactly that path." if predicted else ""),
         "",
         f"Muninn raised **{d['alerts']} alerts** across **{len(d['techniques'])} ATT&CK techniques** and correlated them into "
         f"**one incident**. Thor contained it automatically and proved containment by replaying the attacker's keys "
@@ -68,50 +80,59 @@ def postmortem(summary, inc, attack, response, rec, before, after) -> str:
         f"| Data lost (RPO) | {rec['rpo_objects_lost']} objects |",
         f"| Recovery time (RTO) | {rec['rto_ms']} ms |",
         f"| Posture score before → after | {before['score']} → {after['score']} |",
+        f"| With the Gleipnir guardrails in place | {g['attack_blocked']}/{g['attack_calls']} attack calls blocked, "
+        f"{g['legit_broken']}/{g['legit_calls']} legitimate calls broken |",
         "",
         "_The emulator runs at machine speed; in a real account the same pipeline works in seconds to minutes, "
         "bounded by CloudTrail delivery (~5 min) or EventBridge (near real time)._",
         "",
         "## Urðr · what happened (timeline, UTC)",
         "",
-        "| Time | ATT&CK | Tactic | Attacker action | Detected by |",
-        "|---|---|---|---|---|",
+        "| Time | ATT&CK | Tactic | Attacker action | Detected by | Guardrail that would have stopped it |",
+        "|---|---|---|---|---|---|",
     ]
-    for s in attack["steps"]:
-        a = by_tech.get(s["technique"])
-        det = f"{a['detection']} {a['title']}" if a else "—"
-        lines.append(f"| {_t(s['at'])} | {s['technique']} | {s['tactic']} | {s['what']} | {det} |")
+    stops = {t["technique"]: t for t in g["techniques"]}
+    for st in attack["steps"]:
+        a = by_tech.get(st["technique"])
+        det = f"{a['detection']} {a['title']}" if a else UNSEEN.get(st["technique"], "—")
+        stop = stops.get(st["technique"])
+        guard = ", ".join(stop["blocked_by"]) if stop and stop["blocked"] else ("not deniable (GetCallerIdentity)"
+                                                                                if st["technique"] == "T1078.004" else "—")
+        lines.append(f"| {_t(st['at'])} | {st['technique']} | {st['tactic']} | {st['what']} | {det} | {guard} |")
     lines += ["", "## Verðandi · what we did (response)", "", "| Phase | Action | Target | Result |", "|---|---|---|---|"]
     for a in response["actions"]:
         lines.append(f"| {a['phase']} | {a['action']} | `{a['target']}` | {a['result']} |")
     lines += [
         "",
-        f"Evidence: `{response['evidence']['records']}` CloudTrail records, SHA-256 `{response['evidence']['sha256']}`.",
+        f"Evidence: `{response['evidence']['records']}` CloudTrail records, SHA-256 `{response['evidence']['sha256']}`, "
+        "and every report of this run is hashed in `manifest.json` (the evidence pack).",
         "",
         "## Root cause (five whys)",
         "",
         "1. **Why could the attacker get admin?** hodr's user had `iam:PutUserPolicy` on `*`, so it could write itself any policy.",
         "2. **Why did it have that?** It was added by hand two years ago to avoid waiting on permission tickets.",
-        "3. **Why wasn't it caught?** It was never in Terraform, so Heimdall never saw it. Huginn *did* flag it "
-        "(TYR-IAM-02 and unmanaged drift) but the finding sat in a backlog.",
-        "4. **Why was a long-lived key usable from the internet?** Static IAM user keys work from anywhere; "
-        "nothing tied them to the corporate network or to MFA.",
+        "3. **Why wasn't it fixed?** It was never in Terraform, so Heimdall never saw it. Huginn flagged it "
+        "(TYR-IAM-02, unmanaged drift) and Frigg showed the full path to admin, but the finding sat in a backlog.",
+        "4. **Why did a leaked key work from the internet?** Static IAM user keys work from anywhere; nothing tied them "
+        "to the corporate network. (The app had no such key: it runs on an EC2 role.)",
         "5. **Why did the data survive?** Versioning on the vault (a Tyr law), and Thor cancelled the KMS key deletion "
         "inside the waiting period.",
         "",
         "## Skuld · what we will change (action items)",
         "",
-        "| # | Action | Type | Control |",
+        "| # | Action | Type | Status |",
         "|---|---|---|---|",
-        "| 1 | Move humans to IAM Identity Center (SSO, MFA, short-lived credentials); no IAM users for people | Prevent | — |",
-        "| 2 | Import every hand-made resource into Terraform or delete it; Huginn drift findings get a 7-day SLA | Prevent | — |",
-        "| 3 | SCP: deny `cloudtrail:StopLogging`, `kms:ScheduleKeyDeletion` and `iam:CreateUser` outside the pipeline role | Prevent | CloudTrail.1, KMS.3 |",
-        "| 4 | Enable S3 Object Lock (governance mode) on the vault so versions can't be deleted either | Recover | S3.15 |",
-        "| 5 | Secret scanning + push protection on every repo; auto-quarantine any key AWS reports as exposed | Detect | — |",
-        "| 6 | Condition hodr-style keys on `aws:SourceIp` / `aws:ViaAWSService` where static keys must remain | Protect | — |",
+        "| 1 | Roll out the Gleipnir SCPs (`terraform/gleipnir`): network perimeter for user keys, audit-trail and KMS "
+        "protection, IAM changes only through the pipeline, Canadian regions only | Prevent | ready: replay shows "
+        f"{g['attack_blocked']}/{g['attack_calls']} attack calls blocked, {g['legit_broken']} legitimate calls broken |",
+        "| 2 | Move humans to IAM Identity Center (SSO, MFA, short-lived credentials); no IAM users for people | Prevent | planned |",
+        "| 3 | Frigg critical paths and Huginn drift findings get a 7-day SLA and page the owning team | Govern | planned |",
+        "| 4 | Secret scanning with push protection on every repo, personal forks included; auto-quarantine "
+        "keys AWS reports as exposed | Detect | repo scan in CI ✔ |",
+        "| 5 | S3 Object Lock (governance mode) on the vault so versions can't be deleted either | Recover | planned |",
         "",
     ]
-    return "\n".join(lines)
+    return "\n".join(x for x in lines if x is not None)
 
 
 # --------------------------------------------------------------------------
@@ -123,16 +144,16 @@ CSS = """
 --accent:#7dd3fc;--gold:#f5c76b;--ok:#4ade80;--crit:#f472b6;--high:#f87171;--med:#fbbf24;--low:#60a5fa}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
-h1{font-size:28px;margin:0}h2{font-size:19px;margin:34px 0 12px;display:flex;gap:10px;align-items:baseline}
+h1{font-size:28px;margin:0}h2{font-size:19px;margin:34px 0 12px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 h2 small{color:var(--dim);font-weight:400;font-size:14px}
 .sub{color:var(--dim);margin:4px 0 22px}.rune{color:var(--gold)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .kpi b{display:block;font-size:24px;margin:2px 0}.kpi span{color:var(--dim);font-size:13px}
-.kpi.good b{color:var(--ok)}.kpi.bad b{color:var(--high)}
-.acts{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin-top:22px}
-.act{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:12px;min-height:92px}
-.act i{font-style:normal;color:var(--gold);font-weight:700}.act b{display:block;font-size:13px}
+.kpi.good b{color:var(--ok)}.kpi.bad b{color:var(--high)}.kpi.gold b{color:var(--gold)}
+.acts{display:grid;grid-template-columns:repeat(11,1fr);gap:6px;margin-top:22px}
+.act{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:11.5px;min-height:100px}
+.act i{font-style:normal;color:var(--gold);font-weight:700}.act b{display:block;font-size:12.5px}
 .act em{display:inline-block;font-style:normal;font-size:10.5px;padding:1px 6px;border-radius:99px;background:var(--panel2);color:var(--accent);margin:3px 0}
 .act.loki{border-color:#7f1d1d;background:#1f1020}.act.loki i{color:var(--high)}
 table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px}
@@ -143,14 +164,19 @@ tr:last-child td{border-bottom:0}td:nth-child(2) code{white-space:nowrap}code{fo
 .crit{background:#4a1238;color:var(--crit)}.high{background:#451a1a;color:var(--high)}.med{background:#45350f;color:var(--med)}.low{background:#132c4d;color:var(--low)}
 .okc{color:var(--ok);font-weight:600}.badc{color:var(--high);font-weight:600}.dim{color:var(--dim)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.matrix{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.matrix{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .tac{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
 .tac h4{margin:0 0 8px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
 .tech{background:#3b1530;border:1px solid #6b2152;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:6px}
 .tech b{color:var(--crit)}.tech span{display:block;color:var(--ink)}
 .note{background:var(--panel);border-left:3px solid var(--gold);padding:10px 14px;border-radius:8px;color:var(--dim);margin-top:12px}
+.path{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);border:1px solid #6b2152;border-radius:12px;padding:14px;margin:10px 0}
+.node{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600}
+.node.entry{border-color:var(--gold);color:var(--gold)}.node.sink{border-color:var(--crit);color:var(--crit)}
+.hop{color:var(--dim);font-size:12px;text-align:center}.hop code{display:block}
+.bar{height:10px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ok)}
 footer{margin-top:40px;color:var(--dim);font-size:13px}
-@media(max-width:900px){.acts{grid-template-columns:repeat(5,1fr)}.two{grid-template-columns:1fr}.matrix{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.acts{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:1fr}.matrix{grid-template-columns:repeat(2,1fr)}}
 """
 
 
@@ -161,7 +187,7 @@ def _sev(s: str) -> str:
 def _findings_table(findings: list[dict], with_where: bool = True) -> str:
     if not findings:
         return '<p class="okc">No findings.</p>'
-    head = "<tr><th>Severity</th><th>Law</th><th>Resource</th><th>Finding</th>" + ("<th>Where</th>" if with_where else "") + "</tr>"
+    head = "<tr><th>Severity</th><th>Rule</th><th>Resource</th><th>Finding</th>" + ("<th>Where</th>" if with_where else "") + "</tr>"
     rows = []
     for f in findings:
         where = f"<td><code>{escape(f['file'])}:{f['line']}</code></td>" if with_where and f.get("file") else ("<td></td>" if with_where else "")
@@ -170,28 +196,62 @@ def _findings_table(findings: list[dict], with_where: bool = True) -> str:
     return f"<table>{head}{''.join(rows)}</table>"
 
 
-def render(summary, gate, pr_gate, before, after, attack, watch, inc, response, rec) -> str:
-    d = summary["detect"]
+def _path_html(p: dict) -> str:
+    parts = [f'<span class="node entry">{escape(p["entry"])}</span>', '<span class="hop">→</span>',
+             f'<span class="node">{escape(p["start"])}</span>']
+    for h in p["hops"]:
+        parts.append(f'<span class="hop">{escape(h["via"])}<code>{escape(h["technique"])}</code></span>')
+        parts.append(f'<span class="node{" sink" if h["to"] == "ADMIN" else ""}">{escape(h["to"])}</span>')
+    if p["sink"] != "admin":
+        parts += ['<span class="hop">→</span>', f'<span class="node sink">{escape(p["sink_title"])}</span>']
+    elif not p["hops"] or p["hops"][-1]["to"] != "ADMIN":
+        parts += ['<span class="hop">already has<code>Action * on *</code></span>', '<span class="node sink">ADMIN</span>']
+    grants = "; ".join(h["grant"] for h in p["hops"] if h["grant"])
+    return (f'<div class="path">{_sev(p["severity"])} <code>{p["id"]}</code> {"".join(parts)}</div>'
+            + (f'<p class="dim" style="margin:-4px 0 10px 4px">opened by <code>{escape(grants)}</code></p>' if grants else ""))
+
+
+def _paths_table(report: dict) -> str:
+    rows = "".join(
+        f"<tr><td>{_sev(p['severity'])}</td><td>{escape(p['entry'])}</td><td>{escape(p['summary'])}</td></tr>"
+        for p in report["paths"])
+    return f"<table><tr><th>Severity</th><th>Who could start</th><th>Path</th></tr>{rows}</table>"
+
+
+def render(r: dict) -> str:
+    s, gate, pr_gate = r["summary"], r["heimdall-asgard"], r["heimdall-loki-pr"]
+    before, after, attack, inc = r["huginn-before"], r["huginn-after"], r["loki"], _incident(r)
+    response, rec, g, comp, ops = r["thor"], r["mimir"], r["gleipnir"], r["compliance"], r["clickops"]
+    fb, fa = r["frigg-before"], r["frigg-after"]
+    d = s["detect"]
     by_tech = {a["technique"]: a for a in inc["alerts"]}
+    cis, nist = comp["after"]["summary"].values()
     kpis = [
-        ("bad", "BLOCKED", f"Loki's PR · {summary['gate']['loki_pr']['blocking']} blocking findings"),
-        ("good", f"{summary['posture_before']['score']} → {summary['posture_after']['score']}", "live posture score"),
+        ("bad", "BLOCKED", f"Loki's PR · {s['gate']['loki_pr']['blocking']} blocking · {s['gate']['loki_pr']['new_attack_paths']} new attack path"),
+        ("gold", f"{len(d['predicted_paths_walked'])}/{len(fb['findings'])}", "predicted attack paths walked by Loki"),
         ("bad", f"{d['alerts']} alerts", f"→ 1 incident · {len(d['techniques'])} ATT&CK techniques"),
         ("good", _dur(response["time_to_contain_seconds"]), "to contain · attacker keys denied"),
         ("good", f"{rec['verified']}/{rec['objects']}", f"restored &amp; SHA-256 verified · RPO {rec['rpo_objects_lost']}"),
-        ("good", "0 drift", "terraform plan exit code 0"),
+        ("good", f"{g['attack_blocked']}/{g['attack_calls']}", f"attack calls the guardrails stop · {g['legit_broken']} legit broken"),
+        ("good", f"{s['posture_before']['score']} → {s['posture_after']['score']}", "live posture · 0 drift · 0 attack paths"),
+        ("good", f"{cis['passed']}/{cis['automated']} · {nist['passed']}/{nist['automated']}", "CIS v3.0.0 · NIST 800-53 automated controls"),
     ]
     kpi_html = "".join(f'<div class="kpi {c}"><b>{v}</b><span>{t}</span></div>' for c, v, t in kpis)
     acts_html = "".join(
         f'<div class="act{" loki" if god == "Loki" else ""}"><i>Act {n}</i><b>{god}</b><em>{csf}</em><br>{escape(what)}</div>'
-        for n, god, _verb, csf, what in ACTS)
+        for n, god, csf, what in ACTS)
 
+    stops = {t["technique"]: t for t in g["techniques"]}
     timeline = []
-    for s in attack["steps"]:
-        a = by_tech.get(s["technique"])
-        det = f"{_sev(a['severity'])} <code>{a['detection']}</code> {escape(a['title'])}" if a else '<span class="badc">missed</span>'
-        timeline.append(f"<tr><td><code>{_t(s['at'])}</code></td><td><code>{s['technique']}</code><br><span class='dim'>{s['tactic']}</span></td>"
-                        f"<td>{escape(s['what'])}</td><td>{det}</td></tr>")
+    for st in attack["steps"]:
+        a = by_tech.get(st["technique"])
+        det = (f"{_sev(a['severity'])} <code>{a['detection']}</code> {escape(a['title'])}" if a
+               else f'<span class="dim">{escape(UNSEEN.get(st["technique"], "—"))}</span>')
+        stop = stops.get(st["technique"])
+        guard = (f"<span class='okc'>stopped</span> <span class='dim'>{escape(', '.join(stop['blocked_by']))}</span>"
+                 if stop and stop["blocked"] else "<span class='dim'>—</span>")
+        timeline.append(f"<tr><td><code>{_t(st['at'])}</code></td><td><code>{st['technique']}</code><br><span class='dim'>{st['tactic']}</span></td>"
+                        f"<td>{escape(st['what'])}</td><td>{det}</td><td>{guard}</td></tr>")
 
     tactics: dict[str, list] = {}
     for a in inc["alerts"]:
@@ -208,34 +268,62 @@ def render(summary, gate, pr_gate, before, after, attack, watch, inc, response, 
         f"<tr><td><b>{a['phase']}</b></td><td>{escape(a['action'])}</td><td><code>{escape(a['target'])}</code></td>"
         f"<td class='dim'>{escape(a['result'])}</td><td><code>{a['elapsed_ms']} ms</code></td></tr>" for a in response["actions"])
     replay_rows = "".join(
-        f"<tr><td><code>{r['user']}</code></td><td><code>{r['access_key']}</code></td><td>{r['call']}</td>"
-        f"<td class='{'okc' if r['result'] != 'ok' else 'badc'}'>{r['result']}</td></tr>" for r in response["replay"])
-
+        f"<tr><td><code>{r_['user']}</code></td><td><code>{r_['access_key']}</code></td><td>{r_['call']}</td>"
+        f"<td class='{'okc' if r_['result'] != 'ok' else 'badc'}'>{r_['result']}</td></tr>" for r_ in response["replay"])
     drift_rows = "".join(f"<tr><td>{_sev(x['severity'])}</td><td><code>{escape(x['resource'])}</code></td><td>{escape(x['change'])}</td></tr>"
                          for x in before["drift"]) or "<tr><td colspan=3 class='okc'>No drift.</td></tr>"
+    guard_rows = "".join(
+        f"<tr><td><code>{escape(x['name'])}</code></td><td>{x['statements']} · {x['size']} chars</td>"
+        f"<td>{x['attack_calls_blocked']}</td><td class='{'okc' if x['legit_calls_broken'] == 0 else 'badc'}'>{x['legit_calls_broken']}</td>"
+        f"<td class='dim'>{escape(x['first_stop']['action'] + ' by ' + x['first_stop']['who']) if x['first_stop'] else '—'}</td></tr>"
+        for x in g["guardrails"])
+    comp_rows = []
+    prev = {(c["framework"], c["id"]): c["status"] for c in comp["before"]["controls"]}
+    for c in comp["after"]["controls"]:
+        cls = {"pass": "okc", "fail": "badc"}.get(c["status"], "dim")
+        b = prev[(c["framework"], c["id"])]
+        comp_rows.append(f"<tr><td class='dim'>{escape(c['framework'].split(' ')[0])}</td><td><code>{escape(c['id'])}</code></td>"
+                         f"<td>{escape(c['title'])}</td><td class='{ {'pass': 'okc', 'fail': 'badc'}.get(b, 'dim') }'>{b}</td>"
+                         f"<td class='{cls}'>{c['status']}</td><td class='dim'>{escape(', '.join(e['ref'] for e in c['evidence']) or 'manual')}</td></tr>")
+    comp_bars = "".join(
+        f'<div class="kpi"><b>{v["passed"]}/{v["automated"]}</b><span>{escape(k)} · {v["manual"]} manual</span>'
+        f'<div class="bar"><i style="width:{v["percent"]}%"></i></div></div>' for k, v in comp["after"]["summary"].items())
+    opened = pr_gate.get("new_attack_paths", [])
+    leak = r["leaks-dotfiles"]["leaks"]
+    ops_rows = "".join(f"<tr><td>{_sev(a['severity'])} <code>{a['detection']}</code></td><td>{escape(a['summary'])}</td></tr>"
+                       for a in ops["alerts"]) + "".join(
+        f"<tr><td><b>Remediate</b></td><td>{escape(f['action'])} <code>{escape(f['target'])}</code></td></tr>" for f in ops["remediations"])
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hliðskjálf · Bifröst saga</title><style>{CSS}</style></head><body><main>
 <h1><span class="rune">ᛒ</span> Hliðskjálf <span class="dim" style="font-weight:400">· the Bifröst saga</span></h1>
-<p class="sub">One run of <code>bifrost saga</code>: Terraform gate → deploy → posture → attack → detect → respond → recover → verify.
-Local AWS emulator, IAM enforced, every API call audited. Run {escape(summary['started'][:19].replace('T', ' '))} UTC ·
-{summary['duration_seconds']} s · {summary['trail_events']} audited API calls.</p>
+<p class="sub">One run of <code>bifrost saga</code>: gate → deploy → predict → attack → detect → respond → recover → prevent → verify → prove.
+Local AWS emulator, IAM enforced, every API call audited. Run {escape(s['started'][:19].replace('T', ' '))} UTC ·
+{s['duration_seconds']} s · {s['trail_events']} audited API calls.</p>
 <div class="kpis">{kpi_html}</div>
 <div class="acts">{acts_html}</div>
 
-<h2>Act 1 · Heimdall blocks Loki's pull request <small>policy as code on the Terraform plan · SARIF → GitHub code scanning</small></h2>
-<p class="dim"><code>terraform/asgard</code>: <span class="okc">PASSED</span> ({gate['score']}/100, 0 findings).
-<code>+ terraform/loki-pr</code>: <span class="badc">BLOCKED</span> ({pr_gate['score']}/100), "quick partner share + CI access (urgent, pls approve)":</p>
+<h2>Act 1 · Heimdall blocks Loki's pull request <small>policy as code + attack paths on the Terraform plan · SARIF → GitHub code scanning</small></h2>
+<p class="dim"><code>terraform/asgard</code>: <span class="okc">PASSED</span> ({gate['score']}/100, 0 findings, 0 attack paths).
+<code>+ terraform/loki-pr</code>: <span class="badc">BLOCKED</span> ({pr_gate['score']}/100), "quick partner share + CI access (urgent, pls approve)".
+The PR opens a new path from <b>any repository on GitHub</b> to admin:</p>
+{''.join(_path_html(p) for p in opened)}
 {_findings_table(pr_gate['findings'])}
+<p class="dim">Secret scan of this repository: {r['leaks-repo']['files']} files, <span class="okc">{len(r['leaks-repo']['leaks'])} secrets</span>.</p>
 
-<h2>Act 4 · Huginn's first flight <small>live posture + drift, before the attack · score {before['score']}/100</small></h2>
+<h2>Act 4 · Huginn's first flight, and Frigg's prophecy <small>live posture {before['score']}/100 · {fb['principals']} identities · {fb['edges']} edges · {len(fb['paths'])} paths</small></h2>
 <div class="two"><div>{_findings_table(before['findings'], False)}</div>
 <div><table><tr><th>Severity</th><th>Resource</th><th>Drift from Terraform</th></tr>{drift_rows}</table></div></div>
-<p class="note">The warning was there: Höðr's hand-made user could rewrite its own permissions. The fix ticket was still in the backlog.</p>
+{''.join(_path_html(p) for p in fb['findings'])}
+<details><summary class="dim">Every path Frigg found (blast radius of each entry point)</summary>{_paths_table(fb)}</details>
+<p class="note">Frigg named the attack before it happened, and the one statement to delete:
+<code>{escape(fb['choke_points'][0]['grant']) if fb['choke_points'] else '—'}</code>. The ticket was still in the backlog.</p>
 
 <h2>Acts 5–6 · Loki attacks, Muninn remembers <small>{d['events']} CloudTrail records → {d['alerts']} alerts → 1 incident ({escape(inc['id'])})</small></h2>
-<table><tr><th>Time (UTC)</th><th>ATT&amp;CK</th><th>Loki did</th><th>Muninn detected</th></tr>{''.join(timeline)}</table>
+<p class="dim">How Loki got in: a bot scanning public GitHub found <code>{escape(leak[0]['title'] if leak else '')}</code> {escape(leak[0]['preview'] if leak else '')} in
+<code>hodr-dotfiles/{escape(leak[0]['file'] if leak else '')}</code>. {('Then he walked Frigg’s ' + escape(d['predicted_paths_walked'][0]['path']) + ', exactly as predicted.') if d['predicted_paths_walked'] else ''}</p>
+<table><tr><th>Time (UTC)</th><th>ATT&amp;CK</th><th>Loki did</th><th>Muninn detected</th><th>With Gleipnir</th></tr>{''.join(timeline)}</table>
 <h2>MITRE ATT&amp;CK coverage <small>techniques seen in {escape(inc['id'])}, by tactic</small></h2>
 <div class="matrix">{matrix}</div>
 
@@ -245,16 +333,32 @@ Local AWS emulator, IAM enforced, every API call audited. Run {escape(summary['s
 <table><tr><th>Identity</th><th>Access key</th><th>Call</th><th>Result</th></tr>{replay_rows}</table>
 
 <h2>Act 8 · Mimir restores the vault <small>S3 versioning · SHA-256 ledger</small></h2>
-<div class="kpis"><div class="kpi good"><b>{len(rec['restored'])}</b><span>objects restored from older versions</span></div>
+<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><div class="kpi good"><b>{len(rec['restored'])}</b><span>objects restored from older versions</span></div>
 <div class="kpi good"><b>{rec['verified']}/{rec['objects']}</b><span>SHA-256 match the ledger</span></div>
 <div class="kpi good"><b>{rec['rpo_objects_lost']}</b><span>objects lost (RPO)</span></div>
 <div class="kpi good"><b>{rec['rto_ms']} ms</b><span>recovery time (RTO)</span></div>
 <div class="kpi"><b>{len(rec['removed'])}</b><span>ransom note removed (kept as a version for evidence)</span></div></div>
 
-<h2>Act 9 · Huginn's second flight <small>terraform plan -detailed-exitcode = {summary['posture_after']['terraform_exit_code']}</small></h2>
-<p>Live posture <span class="okc">{after['score']}/100</span>, {len(after['findings'])} findings, {len(after['drift'])} drift. Asgard matches its code again.</p>
+<h2>Act 9 · Gleipnir, proven before rollout <small>the real trail replayed through {len(g['guardrails'])} SCPs · {g['attack_calls'] + g['legit_calls']} calls</small></h2>
+<table><tr><th>Guardrail (SCP)</th><th>Size</th><th>Attack calls blocked</th><th>Legit calls broken</th><th>First thing it stops</th></tr>{guard_rows}</table>
+<p class="note">All five together: <b class="okc">{g['attack_blocked']}/{g['attack_calls']}</b> attack calls denied
+(let through: {escape(', '.join(g['attack_let_through']) or 'nothing')}, which no policy can deny) and
+<b class="okc">{g['legit_broken']}/{g['legit_calls']}</b> legitimate calls broken. Frigg with the guardrails: {g['paths_open_with']} of
+{g['paths_open_without']} dangerous paths still open.</p>
+
+<h2>Act 10 · Huginn's second flight <small>terraform plan -detailed-exitcode = {s['posture_after']['terraform_exit_code']}</small></h2>
+<p class="dim">On-call opened SSH to 0.0.0.0/0 from the console "just for a minute". It lasted {_dur(ops['time_to_remediate_seconds'])}:</p>
+<table><tr><th>Step</th><th>What</th></tr>{ops_rows}</table>
+<p>Live posture <span class="okc">{after['score']}/100</span>, {len(after['findings'])} findings, {len(after['drift'])} drift,
+{len(fa['findings'])} dangerous attack paths. Asgard matches its code again.</p>
+
+<h2>Act 11 · Compliance as code <small>every control evidenced by an automated check from this run</small></h2>
+<div class="kpis">{comp_bars}</div>
+<details><summary class="dim">Control by control, before and after the incident</summary>
+<table><tr><th>Framework</th><th>Control</th><th>Title</th><th>Before</th><th>After</th><th>Evidence</th></tr>{''.join(comp_rows)}</table></details>
+<p class="dim">Evidence pack: every report of this run is SHA-256 hashed into <code>manifest.json</code>; <code>bifrost verify-evidence</code> re-checks it.</p>
 
 <footer>Bifröst · Terraform · AWS (moto emulator) · Python · GitHub Actions · reports in <code>runtime/reports/</code>
-(postmortem.md, SARIF, JSON) · <a style="color:var(--accent)" href="https://github.com/danielguillaumont/bifrost">source</a></footer>
+(postmortem.md, compliance.md, SARIF, JSON) · <a style="color:var(--accent)" href="https://github.com/danielguillaumont/bifrost">source</a></footer>
 </main></body></html>
 """

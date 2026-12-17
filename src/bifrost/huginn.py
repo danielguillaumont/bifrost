@@ -18,6 +18,7 @@ from . import realm, tyr
 from .model import Resource, managed_policy_statements, parse_policy
 
 DRIFT_SEVERITY = "medium"
+SERVICE_STAND_IN_PATH = "/aws-service/"
 
 
 def _tags(tag_list) -> dict:
@@ -85,6 +86,8 @@ def inventory(clients) -> list[Resource]:
     today = realm.now()
     for u in iam.list_users()["Users"]:
         name = u["UserName"]
+        if u.get("Path", "/").startswith(SERVICE_STAND_IN_PATH):
+            continue  # the emulator's stand-in for an AWS service, not a real identity
         inline = {p: parse_policy(iam.get_user_policy(UserName=name, PolicyName=p)["PolicyDocument"])
                   for p in iam.list_user_policies(UserName=name)["PolicyNames"]}
         attached = [{"arn": a["PolicyArn"], "statements": _managed(iam, a["PolicyArn"])}
@@ -98,13 +101,16 @@ def inventory(clients) -> list[Resource]:
         name = r["RoleName"]
         if r.get("Path", "/").startswith("/aws-service-role/"):
             continue
+        boundary_arn = (iam.get_role(RoleName=name)["Role"].get("PermissionsBoundary") or {}).get("PermissionsBoundaryArn")
         inline = {p: parse_policy(iam.get_role_policy(RoleName=name, PolicyName=p)["PolicyDocument"])
                   for p in iam.list_role_policies(RoleName=name)["PolicyNames"]}
         attached = [{"arn": a["PolicyArn"], "statements": _managed(iam, a["PolicyArn"])}
                     for a in iam.list_attached_role_policies(RoleName=name)["AttachedPolicies"]]
         tags = _tags(iam.list_role_tags(RoleName=name).get("Tags"))
-        out.append(Resource("iam_role", name, r["Arn"], {"path": r.get("Path", "/"), "inline": inline, "attached": attached,
-                                                         "trust": parse_policy(r["AssumeRolePolicyDocument"])}, tags, "live"))
+        out.append(Resource("iam_role", name, r["Arn"], {
+            "path": r.get("Path", "/"), "inline": inline, "attached": attached,
+            "trust": parse_policy(r["AssumeRolePolicyDocument"]),
+            "boundary_arn": boundary_arn, "boundary": _managed(iam, boundary_arn) if boundary_arn else None}, tags, "live"))
 
     # CloudTrail
     for t in ct.describe_trails()["trailList"]:
@@ -152,8 +158,7 @@ def _managed(iam, arn: str):
 def _comparable(r: Resource) -> dict:
     p = r.props
     if r.kind == "security_group":
-        norm = lambda rules: sorted((x["from_port"], x["to_port"], x["protocol"], tuple(x["cidrs"])) for x in rules)
-        return {"ingress": norm(p["ingress"])}
+        return {"ingress": sorted((x["from_port"], x["to_port"], x["protocol"], tuple(x["cidrs"])) for x in p["ingress"])}
     if r.kind in ("iam_user", "iam_role"):
         return {"inline policies": sorted(p["inline"]), "attached policies": sorted(a["arn"] or "?" for a in p["attached"])}
     if r.kind == "s3_bucket":
@@ -194,8 +199,8 @@ def drift(live: list[Resource], state: list[Resource], ignore_inline: set[str] =
     return out
 
 
-def patrol(clients, state: list[Resource], ignore_inline: set[str] = frozenset()) -> dict:
-    live = inventory(clients)
+def patrol(clients, state: list[Resource], ignore_inline: set[str] = frozenset(), live: list[Resource] | None = None) -> dict:
+    live = live if live is not None else inventory(clients)
     report = tyr.evaluate(live, live=True)
     report["drift"] = drift(live, state, ignore_inline)
     report["inventory"] = [{"kind": r.kind, "name": r.name, "id": r.address} for r in live]

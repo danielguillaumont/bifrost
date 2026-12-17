@@ -78,7 +78,9 @@ def detection(**meta):
 
 def who(e: dict) -> str:
     u = e.get("userIdentity") or {}
-    return u.get("userName") or u.get("arn") or u.get("principalId") or "anonymous"
+    if u.get("type") == "AssumedRole":
+        return u.get("arn", "").rsplit("/", 2)[-2] if "/" in u.get("arn", "") else u.get("arn", "")
+    return u.get("userName") or u.get("arn") or u.get("invokedBy") or u.get("principalId") or "anonymous"
 
 
 def key_of(e: dict) -> str | None:
@@ -168,9 +170,9 @@ def admin_granted(events):
         if e.get("errorCode") or is_pipeline(e):
             continue
         name, p = e.get("eventName"), params(e)
-        if name in ("PutUserPolicy", "PutRolePolicy", "PutGroupPolicy") and _policy_is_admin(p.get("policyDocument")):
-            hits.append([e])
-        elif name in ("AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy") and p.get("policyArn") in ADMIN_POLICY_ARNS:
+        inline_admin = name in ("PutUserPolicy", "PutRolePolicy", "PutGroupPolicy") and _policy_is_admin(p.get("policyDocument"))
+        managed_admin = name in ("AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy") and p.get("policyArn") in ADMIN_POLICY_ARNS
+        if inline_admin or managed_admin:
             hits.append([e])
     return hits
 
@@ -228,6 +230,53 @@ def kms_destroy(events):
             if e.get("eventName") in ("ScheduleKeyDeletion", "DisableKey") and not e.get("errorCode")]
 
 
+WEB_PORTS = {80, 443}
+
+
+def open_ingress(p: dict) -> list[dict]:
+    """Internet-open rules in an AuthorizeSecurityGroupIngress request. Handles the
+    CloudTrail shape (ipPermissions.items[].ipRanges.items[].cidrIp) and the raw
+    query shape (IpPermissions.1.IpRanges.1.CidrIp) the emulator records."""
+    rules = []
+    perms = (p.get("ipPermissions") or {}).get("items") if isinstance(p.get("ipPermissions"), dict) else None
+    if perms:
+        for perm in perms:
+            cidrs = [r.get("cidrIp") for r in (perm.get("ipRanges") or {}).get("items", [])]
+            cidrs += [r.get("cidrIpv6") for r in (perm.get("ipv6Ranges") or {}).get("items", [])]
+            rules.append({"from": perm.get("fromPort"), "to": perm.get("toPort"),
+                          "protocol": perm.get("ipProtocol"), "cidrs": cidrs})
+    else:
+        grouped: dict[str, dict] = defaultdict(lambda: {"cidrs": []})
+        for k, v in p.items():
+            parts = k.split(".")
+            if len(parts) >= 3 and parts[0].lower() == "ippermissions":
+                g = grouped[parts[1]]
+                field = parts[2].lower()
+                if field in ("fromport", "toport", "ipprotocol"):
+                    g[{"fromport": "from", "toport": "to", "ipprotocol": "protocol"}[field]] = v
+                elif field in ("ipranges", "ipv6ranges") and parts[-1].lower() in ("cidrip", "cidripv6"):
+                    g["cidrs"].append(v)
+        rules = list(grouped.values())
+    out = []
+    for r in rules:
+        if not {"0.0.0.0/0", "::/0"} & set(r["cidrs"]):
+            continue
+        lo, hi = int(r.get("from") or 0), int(r.get("to") or 65535)
+        if str(r.get("protocol")) != "-1" and lo == hi and lo in WEB_PORTS:
+            continue  # public HTTP(S) is a normal web front door
+        out.append({**r, "from": lo, "to": hi})
+    return out
+
+
+@detection(id="MUN-09", title="Security group opened to the internet (non-web port)", severity="high",
+           technique="T1562.007", tactic="Defense Evasion", realtime=True,
+           why="A firewall rule opening SSH/RDP/databases to 0.0.0.0/0 outside the pipeline is ClickOps or an attacker.")
+def sg_opened(events):
+    return [[e] for e in events
+            if e.get("eventName") == "AuthorizeSecurityGroupIngress" and not e.get("errorCode")
+            and not is_pipeline(e) and open_ingress(params(e))]
+
+
 # --------------------------------------------------------------------------
 # Running, correlating, loading
 # --------------------------------------------------------------------------
@@ -240,7 +289,7 @@ def detect(events: list[dict]) -> list[Alert]:
             first = group[0]
             names = sorted({e["eventName"] for e in group})
             target = params(first).get("userName") or params(first).get("name") or params(first).get("bucketName") \
-                or params(first).get("keyId") or ""
+                or params(first).get("keyId") or params(first).get("groupId") or ""
             summary = f"{who(first)} → {', '.join(names)}" + (f" ({len(group)} calls)" if len(group) > 1 else "") \
                 + (f" on {target}" if target and len(group) == 1 else "")
             alerts.append(Alert(

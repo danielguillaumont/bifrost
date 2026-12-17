@@ -6,6 +6,7 @@ break-glass admin, and puts Ratatoskr in front of it so every call is audited.
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -47,6 +48,7 @@ class Yggdrasil:
         self.proc: subprocess.Popen | None = None
         self.ratatoskr: Ratatoskr | None = None
         self.odin: realm.Actor | None = None
+        self.services: dict[str, realm.Actor] = {}
         self._log = None
 
     @property
@@ -77,6 +79,7 @@ class Yggdrasil:
         )
         _wait_for(self.moto_port)
         self._bootstrap()
+        self._service_stand_in("ec2.amazonaws.com")
         self.home.trail_file.unlink(missing_ok=True)
         self.ratatoskr = Ratatoskr(self.moto_port, self.home.trail_file, self._lookup_key).start()
         return self
@@ -84,13 +87,32 @@ class Yggdrasil:
     def _bootstrap(self) -> None:
         """Account vending: the only unauthenticated calls Asgard ever accepts."""
         iam = self._direct("iam")
-        iam.create_user(UserName="odin", Tags=[{"Key": "access-tier", "Value": "break-glass"},
+        iam.create_user(UserName="odin", Path="/break-glass/", Tags=[{"Key": "access-tier", "Value": "break-glass"},
                                                {"Key": "owner", "Value": "security-team"},
                                                {"Key": "cost-center", "Value": "cc-1042"}])
         iam.attach_user_policy(UserName="odin", PolicyArn="arn:aws:iam::aws:policy/AdministratorAccess")
         key = iam.create_access_key(UserName="odin")["AccessKey"]
         self.odin = realm.Actor("odin", key["AccessKeyId"], key["SecretAccessKey"], realm.IP_TERRAFORM, "bifrost-bootstrap")
         self._remove_default_vpc()
+
+    def _service_stand_in(self, service: str) -> None:
+        """moto has no EC2 instance metadata service, so an identity under the
+        /aws-service/ path plays the AWS service: it may assume roles whose trust
+        policy names that service (see _moto_server.py), and nothing else."""
+        iam = self._direct("iam", self.odin.access_key, self.odin.secret_key)
+        iam.create_user(UserName=service, Path="/aws-service/")
+        iam.put_user_policy(UserName=service, PolicyName="assume-service-roles", PolicyDocument=json.dumps({
+            "Version": "2012-10-17",
+            "Statement": [{"Effect": "Allow", "Action": "sts:AssumeRole", "Resource": "*"}]}))
+        key = iam.create_access_key(UserName=service)["AccessKey"]
+        self.services[service] = realm.Actor(service, key["AccessKeyId"], key["SecretAccessKey"], service, service)
+
+    def instance_credentials(self, role_arn: str, instance_id: str = "i-0f4e7a9c2b1d3e5f6") -> realm.Actor:
+        """What IMDSv2 gives code on an EC2 instance: the role's temporary credentials."""
+        sts = realm.client("sts", self.services["ec2.amazonaws.com"], self.endpoint)
+        c = sts.assume_role(RoleArn=role_arn, RoleSessionName=instance_id, DurationSeconds=3600)["Credentials"]
+        return realm.Actor(role_arn.rsplit("/", 1)[-1], c["AccessKeyId"], c["SecretAccessKey"], realm.IP_APP,
+                           realm.UA_APP, c["SessionToken"])
 
     def _remove_default_vpc(self) -> None:
         """Landing-zone baseline: no default VPC (it comes with open defaults)."""

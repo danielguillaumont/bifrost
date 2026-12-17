@@ -20,11 +20,8 @@
    "admin_security_group_id": {
     "sensitive": false
    },
-   "app_access_key_id": {
+   "app_role_arn": {
     "sensitive": false
-   },
-   "app_secret_access_key": {
-    "sensitive": true
    },
    "kms_key_id": {
     "sensitive": false
@@ -38,6 +35,9 @@
     "value": "asgard-trail"
    },
    "vault_bucket": {
+    "sensitive": false
+   },
+   "workload_boundary_arn": {
     "sensitive": false
    }
   },
@@ -212,6 +212,40 @@
      }
     },
     {
+     "address": "aws_cloudwatch_event_rule.muninn[\"mun-09-sg-opened\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_rule",
+     "name": "muninn",
+     "index": "mun-09-sg-opened",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "description": "MUN-09 Security group opened to the internet (T1562.007)",
+      "event_bus_name": "default",
+      "event_pattern": "{\"detail\":{\"eventName\":[\"AuthorizeSecurityGroupIngress\"],\"requestParameters\":{\"ipPermissions\":{\"items\":{\"ipRanges\":{\"items\":{\"cidrIp\":[\"0.0.0.0/0\"]}}}}}},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.ec2\"]}",
+      "force_destroy": false,
+      "is_enabled": null,
+      "name": "muninn-mun-09-sg-opened",
+      "role_arn": null,
+      "schedule_expression": null,
+      "state": null,
+      "tags": {
+       "Name": "muninn-mun-09-sg-opened"
+      },
+      "tags_all": {
+       "Name": "muninn-mun-09-sg-opened",
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "tags": {},
+      "tags_all": {}
+     }
+    },
+    {
      "address": "aws_cloudwatch_event_target.muninn[\"mun-03-admin-granted\"]",
      "mode": "managed",
      "type": "aws_cloudwatch_event_target",
@@ -341,6 +375,49 @@
      }
     },
     {
+     "address": "aws_cloudwatch_event_target.muninn[\"mun-09-sg-opened\"]",
+     "mode": "managed",
+     "type": "aws_cloudwatch_event_target",
+     "name": "muninn",
+     "index": "mun-09-sg-opened",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "event_bus_name": "default",
+      "force_destroy": false,
+      "http_target": [],
+      "input": null,
+      "input_path": null,
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "retry_policy": [],
+      "role_arn": null,
+      "rule": "muninn-mun-09-sg-opened",
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     },
+     "sensitive_values": {
+      "appsync_target": [],
+      "batch_target": [],
+      "dead_letter_config": [],
+      "ecs_target": [],
+      "http_target": [],
+      "input_transformer": [],
+      "kinesis_target": [],
+      "redshift_target": [],
+      "retry_policy": [],
+      "run_command_targets": [],
+      "sagemaker_pipeline_target": [],
+      "sqs_target": []
+     }
+    },
+    {
      "address": "aws_default_security_group.default",
      "mode": "managed",
      "type": "aws_default_security_group",
@@ -403,20 +480,26 @@
      }
     },
     {
-     "address": "aws_iam_access_key.freyr_app",
+     "address": "aws_iam_instance_profile.freyr_app",
      "mode": "managed",
-     "type": "aws_iam_access_key",
+     "type": "aws_iam_instance_profile",
      "name": "freyr_app",
      "provider_name": "registry.terraform.io/hashicorp/aws",
      "schema_version": 0,
      "values": {
-      "pgp_key": null,
-      "status": "Active",
-      "user": "freyr-app"
+      "name": "freyr-app",
+      "path": "/service/",
+      "role": "freyr-app",
+      "tags": null,
+      "tags_all": {
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
      },
      "sensitive_values": {
-      "secret": true,
-      "ses_smtp_password_v4": true
+      "tags_all": {}
      }
     },
     {
@@ -453,6 +536,30 @@
      }
     },
     {
+     "address": "aws_iam_policy.workload_boundary",
+     "mode": "managed",
+     "type": "aws_iam_policy",
+     "name": "workload_boundary",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "description": "Ceiling for every workload role: app data only. No IAM, no audit, no key management.",
+      "name": "asgard-workload-boundary",
+      "path": "/asgard/",
+      "policy": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::asgard-baldr-vault\",\"arn:aws:s3:::asgard-baldr-vault/app/*\"],\"Sid\":\"AppDataOnly\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"VaultKeyThroughS3Only\"}],\"Version\":\"2012-10-17\"}",
+      "tags": null,
+      "tags_all": {
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "tags_all": {}
+     }
+    },
+    {
      "address": "aws_iam_role.deploy",
      "mode": "managed",
      "type": "aws_iam_role",
@@ -472,6 +579,39 @@
       },
       "tags_all": {
        "access-tier": "deploy",
+       "cost-center": "cc-1042",
+       "managed-by": "terraform",
+       "owner": "platform-team",
+       "realm": "asgard"
+      }
+     },
+     "sensitive_values": {
+      "inline_policy": [],
+      "managed_policy_arns": [],
+      "tags": {},
+      "tags_all": {}
+     }
+    },
+    {
+     "address": "aws_iam_role.freyr_app",
+     "mode": "managed",
+     "type": "aws_iam_role",
+     "name": "freyr_app",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ec2.amazonaws.com\"}}],\"Version\":\"2012-10-17\"}",
+      "description": "Freyr's application, on EC2",
+      "force_detach_policies": false,
+      "max_session_duration": 3600,
+      "name": "freyr-app",
+      "path": "/service/",
+      "permissions_boundary": "arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary",
+      "tags": {
+       "access-tier": "workload"
+      },
+      "tags_all": {
+       "access-tier": "workload",
        "cost-center": "cc-1042",
        "managed-by": "terraform",
        "owner": "platform-team",
@@ -523,7 +663,20 @@
      "schema_version": 0,
      "values": {
       "name": "asgard-deploy",
-      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:user/service/*\",\"arn:aws:iam::123456789012:role/asgard/*\",\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"],\"Sid\":\"ManageScopedIdentities\"}]}"
+      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:CreateRole\",\"iam:PutRolePolicy\",\"iam:DeleteRolePolicy\",\"iam:AttachRolePolicy\",\"iam:DetachRolePolicy\",\"iam:PutRolePermissionsBoundary\"],\"Condition\":{\"StringEquals\":{\"iam:PermissionsBoundary\":\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"ManageWorkloadRoles\"},{\"Action\":[\"iam:GetRole\",\"iam:GetRolePolicy\",\"iam:ListRolePolicies\",\"iam:ListAttachedRolePolicies\",\"iam:ListInstanceProfilesForRole\",\"iam:TagRole\",\"iam:UntagRole\",\"iam:UpdateRole\",\"iam:UpdateRoleDescription\",\"iam:DeleteRole\",\"iam:CreateInstanceProfile\",\"iam:GetInstanceProfile\",\"iam:DeleteInstanceProfile\",\"iam:AddRoleToInstanceProfile\",\"iam:RemoveRoleFromInstanceProfile\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:role/service/*\",\"arn:aws:iam::123456789012:instance-profile/service/*\"],\"Sid\":\"MaintainWorkloadRoles\"},{\"Action\":\"iam:PassRole\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":\"ec2.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"PassWorkloadRolesToEc2Only\"},{\"Action\":[\"iam:CreatePolicy\",\"iam:GetPolicy\",\"iam:GetPolicyVersion\",\"iam:ListPolicyVersions\",\"iam:CreatePolicyVersion\",\"iam:DeletePolicyVersion\",\"iam:DeletePolicy\",\"iam:TagPolicy\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:policy/asgard/*\",\"Sid\":\"ManagePipelinePolicies\"},{\"Action\":[\"iam:*OpenIDConnectProvider*\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\",\"Sid\":\"ManageGithubTrust\"},{\"Action\":[\"s3:GetObject*\",\"s3:PutObject*\",\"s3:DeleteObject*\",\"s3:RestoreObject\"],\"Effect\":\"Deny\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/*\",\"Sid\":\"NeverTheCustomerData\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Deny\",\"Resource\":[\"arn:aws:iam::123456789012:role/asgard/bifrost-deploy\",\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"],\"Sid\":\"NeverItsOwnRoleOrTheBoundary\"},{\"Action\":[\"iam:DeleteRolePermissionsBoundary\",\"iam:DeleteUserPermissionsBoundary\"],\"Effect\":\"Deny\",\"Resource\":\"*\",\"Sid\":\"NeverRemoveABoundary\"}]}"
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_iam_role_policy.freyr_app",
+     "mode": "managed",
+     "type": "aws_iam_role_policy",
+     "name": "freyr_app",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "name": "vault-app-access",
+      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/app/*\",\"Sid\":\"AppObjects\"},{\"Action\":\"s3:ListBucket\",\"Condition\":{\"StringLike\":{\"s3:prefix\":[\"app/*\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault\",\"Sid\":\"ListOwnPrefix\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"UseVaultKeyThroughS3Only\"}]}"
      },
      "sensitive_values": {}
     },
@@ -537,48 +690,6 @@
      "values": {
       "name": "do-everything",
       "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":\"*\",\"Effect\":\"Allow\",\"Resource\":\"*\"}]}"
-     },
-     "sensitive_values": {}
-    },
-    {
-     "address": "aws_iam_user.freyr_app",
-     "mode": "managed",
-     "type": "aws_iam_user",
-     "name": "freyr_app",
-     "provider_name": "registry.terraform.io/hashicorp/aws",
-     "schema_version": 0,
-     "values": {
-      "force_destroy": false,
-      "name": "freyr-app",
-      "path": "/service/",
-      "permissions_boundary": null,
-      "tags": {
-       "access-tier": "workload"
-      },
-      "tags_all": {
-       "access-tier": "workload",
-       "cost-center": "cc-1042",
-       "managed-by": "terraform",
-       "owner": "platform-team",
-       "realm": "asgard"
-      }
-     },
-     "sensitive_values": {
-      "tags": {},
-      "tags_all": {}
-     }
-    },
-    {
-     "address": "aws_iam_user_policy.freyr_app",
-     "mode": "managed",
-     "type": "aws_iam_user_policy",
-     "name": "freyr_app",
-     "provider_name": "registry.terraform.io/hashicorp/aws",
-     "schema_version": 0,
-     "values": {
-      "name": "vault-app-access",
-      "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/app/*\",\"Sid\":\"AppObjects\"},{\"Action\":\"s3:ListBucket\",\"Condition\":{\"StringLike\":{\"s3:prefix\":[\"app/*\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault\",\"Sid\":\"ListOwnPrefix\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"UseVaultKeyThroughS3Only\"}]}",
-      "user": "freyr-app"
      },
      "sensitive_values": {}
     },
@@ -1456,6 +1567,53 @@
    }
   },
   {
+   "address": "aws_cloudwatch_event_rule.muninn[\"mun-09-sg-opened\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_rule",
+   "name": "muninn",
+   "index": "mun-09-sg-opened",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "description": "MUN-09 Security group opened to the internet (T1562.007)",
+     "event_bus_name": "default",
+     "event_pattern": "{\"detail\":{\"eventName\":[\"AuthorizeSecurityGroupIngress\"],\"requestParameters\":{\"ipPermissions\":{\"items\":{\"ipRanges\":{\"items\":{\"cidrIp\":[\"0.0.0.0/0\"]}}}}}},\"detail-type\":[\"AWS API Call via CloudTrail\"],\"source\":[\"aws.ec2\"]}",
+     "force_destroy": false,
+     "is_enabled": null,
+     "name": "muninn-mun-09-sg-opened",
+     "role_arn": null,
+     "schedule_expression": null,
+     "state": null,
+     "tags": {
+      "Name": "muninn-mun-09-sg-opened"
+     },
+     "tags_all": {
+      "Name": "muninn-mun-09-sg-opened",
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true,
+     "name_prefix": true,
+     "tags": {},
+     "tags_all": {}
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "tags": {},
+     "tags_all": {}
+    }
+   }
+  },
+  {
    "address": "aws_cloudwatch_event_target.muninn[\"mun-03-admin-granted\"]",
    "mode": "managed",
    "type": "aws_cloudwatch_event_target",
@@ -1654,6 +1812,72 @@
    }
   },
   {
+   "address": "aws_cloudwatch_event_target.muninn[\"mun-09-sg-opened\"]",
+   "mode": "managed",
+   "type": "aws_cloudwatch_event_target",
+   "name": "muninn",
+   "index": "mun-09-sg-opened",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "event_bus_name": "default",
+     "force_destroy": false,
+     "http_target": [],
+     "input": null,
+     "input_path": null,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "role_arn": null,
+     "rule": "muninn-mun-09-sg-opened",
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    },
+    "after_unknown": {
+     "appsync_target": [],
+     "arn": true,
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "id": true,
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": [],
+     "target_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "appsync_target": [],
+     "batch_target": [],
+     "dead_letter_config": [],
+     "ecs_target": [],
+     "http_target": [],
+     "input_transformer": [],
+     "kinesis_target": [],
+     "redshift_target": [],
+     "retry_policy": [],
+     "run_command_targets": [],
+     "sagemaker_pipeline_target": [],
+     "sqs_target": []
+    }
+   }
+  },
+  {
    "address": "aws_default_security_group.default",
    "mode": "managed",
    "type": "aws_default_security_group",
@@ -1752,9 +1976,9 @@
    }
   },
   {
-   "address": "aws_iam_access_key.freyr_app",
+   "address": "aws_iam_instance_profile.freyr_app",
    "mode": "managed",
-   "type": "aws_iam_access_key",
+   "type": "aws_iam_instance_profile",
    "name": "freyr_app",
    "provider_name": "registry.terraform.io/hashicorp/aws",
    "change": {
@@ -1763,23 +1987,28 @@
     ],
     "before": null,
     "after": {
-     "pgp_key": null,
-     "status": "Active",
-     "user": "freyr-app"
+     "name": "freyr-app",
+     "path": "/service/",
+     "role": "freyr-app",
+     "tags": null,
+     "tags_all": {
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
     },
     "after_unknown": {
+     "arn": true,
      "create_date": true,
-     "encrypted_secret": true,
-     "encrypted_ses_smtp_password_v4": true,
      "id": true,
-     "key_fingerprint": true,
-     "secret": true,
-     "ses_smtp_password_v4": true
+     "name_prefix": true,
+     "tags_all": {},
+     "unique_id": true
     },
     "before_sensitive": false,
     "after_sensitive": {
-     "secret": true,
-     "ses_smtp_password_v4": true
+     "tags_all": {}
     }
    }
   },
@@ -1834,6 +2063,44 @@
    }
   },
   {
+   "address": "aws_iam_policy.workload_boundary",
+   "mode": "managed",
+   "type": "aws_iam_policy",
+   "name": "workload_boundary",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "description": "Ceiling for every workload role: app data only. No IAM, no audit, no key management.",
+     "name": "asgard-workload-boundary",
+     "path": "/asgard/",
+     "policy": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::asgard-baldr-vault\",\"arn:aws:s3:::asgard-baldr-vault/app/*\"],\"Sid\":\"AppDataOnly\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"VaultKeyThroughS3Only\"}],\"Version\":\"2012-10-17\"}",
+     "tags": null,
+     "tags_all": {
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "attachment_count": true,
+     "id": true,
+     "name_prefix": true,
+     "policy_id": true,
+     "tags_all": {}
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "tags_all": {}
+    }
+   }
+  },
+  {
    "address": "aws_iam_role.deploy",
    "mode": "managed",
    "type": "aws_iam_role",
@@ -1857,6 +2124,56 @@
      },
      "tags_all": {
       "access-tier": "deploy",
+      "cost-center": "cc-1042",
+      "managed-by": "terraform",
+      "owner": "platform-team",
+      "realm": "asgard"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "create_date": true,
+     "id": true,
+     "inline_policy": true,
+     "managed_policy_arns": true,
+     "name_prefix": true,
+     "tags": {},
+     "tags_all": {},
+     "unique_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "inline_policy": [],
+     "managed_policy_arns": [],
+     "tags": {},
+     "tags_all": {}
+    }
+   }
+  },
+  {
+   "address": "aws_iam_role.freyr_app",
+   "mode": "managed",
+   "type": "aws_iam_role",
+   "name": "freyr_app",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ec2.amazonaws.com\"}}],\"Version\":\"2012-10-17\"}",
+     "description": "Freyr's application, on EC2",
+     "force_detach_policies": false,
+     "max_session_duration": 3600,
+     "name": "freyr-app",
+     "path": "/service/",
+     "permissions_boundary": "arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary",
+     "tags": {
+      "access-tier": "workload"
+     },
+     "tags_all": {
+      "access-tier": "workload",
       "cost-center": "cc-1042",
       "managed-by": "terraform",
       "owner": "platform-team",
@@ -1941,7 +2258,31 @@
     "before": null,
     "after": {
      "name": "asgard-deploy",
-     "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:user/service/*\",\"arn:aws:iam::123456789012:role/asgard/*\",\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"],\"Sid\":\"ManageScopedIdentities\"}]}"
+     "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:*\",\"kms:*\",\"cloudtrail:*\",\"ec2:*\",\"events:*\",\"sns:*\"],\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"ManageAsgardServices\"},{\"Action\":[\"iam:CreateRole\",\"iam:PutRolePolicy\",\"iam:DeleteRolePolicy\",\"iam:AttachRolePolicy\",\"iam:DetachRolePolicy\",\"iam:PutRolePermissionsBoundary\"],\"Condition\":{\"StringEquals\":{\"iam:PermissionsBoundary\":\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"ManageWorkloadRoles\"},{\"Action\":[\"iam:GetRole\",\"iam:GetRolePolicy\",\"iam:ListRolePolicies\",\"iam:ListAttachedRolePolicies\",\"iam:ListInstanceProfilesForRole\",\"iam:TagRole\",\"iam:UntagRole\",\"iam:UpdateRole\",\"iam:UpdateRoleDescription\",\"iam:DeleteRole\",\"iam:CreateInstanceProfile\",\"iam:GetInstanceProfile\",\"iam:DeleteInstanceProfile\",\"iam:AddRoleToInstanceProfile\",\"iam:RemoveRoleFromInstanceProfile\"],\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:iam::123456789012:role/service/*\",\"arn:aws:iam::123456789012:instance-profile/service/*\"],\"Sid\":\"MaintainWorkloadRoles\"},{\"Action\":\"iam:PassRole\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":\"ec2.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:role/service/*\",\"Sid\":\"PassWorkloadRolesToEc2Only\"},{\"Action\":[\"iam:CreatePolicy\",\"iam:GetPolicy\",\"iam:GetPolicyVersion\",\"iam:ListPolicyVersions\",\"iam:CreatePolicyVersion\",\"iam:DeletePolicyVersion\",\"iam:DeletePolicy\",\"iam:TagPolicy\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:policy/asgard/*\",\"Sid\":\"ManagePipelinePolicies\"},{\"Action\":[\"iam:*OpenIDConnectProvider*\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\",\"Sid\":\"ManageGithubTrust\"},{\"Action\":[\"s3:GetObject*\",\"s3:PutObject*\",\"s3:DeleteObject*\",\"s3:RestoreObject\"],\"Effect\":\"Deny\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/*\",\"Sid\":\"NeverTheCustomerData\"},{\"Action\":[\"iam:*\"],\"Effect\":\"Deny\",\"Resource\":[\"arn:aws:iam::123456789012:role/asgard/bifrost-deploy\",\"arn:aws:iam::123456789012:policy/asgard/asgard-workload-boundary\"],\"Sid\":\"NeverItsOwnRoleOrTheBoundary\"},{\"Action\":[\"iam:DeleteRolePermissionsBoundary\",\"iam:DeleteUserPermissionsBoundary\"],\"Effect\":\"Deny\",\"Resource\":\"*\",\"Sid\":\"NeverRemoveABoundary\"}]}"
+    },
+    "after_unknown": {
+     "id": true,
+     "name_prefix": true,
+     "role": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {}
+   }
+  },
+  {
+   "address": "aws_iam_role_policy.freyr_app",
+   "mode": "managed",
+   "type": "aws_iam_role_policy",
+   "name": "freyr_app",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "name": "vault-app-access",
+     "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/app/*\",\"Sid\":\"AppObjects\"},{\"Action\":\"s3:ListBucket\",\"Condition\":{\"StringLike\":{\"s3:prefix\":[\"app/*\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault\",\"Sid\":\"ListOwnPrefix\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"UseVaultKeyThroughS3Only\"}]}"
     },
     "after_unknown": {
      "id": true,
@@ -1971,71 +2312,6 @@
      "id": true,
      "name_prefix": true,
      "role": true
-    },
-    "before_sensitive": false,
-    "after_sensitive": {}
-   }
-  },
-  {
-   "address": "aws_iam_user.freyr_app",
-   "mode": "managed",
-   "type": "aws_iam_user",
-   "name": "freyr_app",
-   "provider_name": "registry.terraform.io/hashicorp/aws",
-   "change": {
-    "actions": [
-     "create"
-    ],
-    "before": null,
-    "after": {
-     "force_destroy": false,
-     "name": "freyr-app",
-     "path": "/service/",
-     "permissions_boundary": null,
-     "tags": {
-      "access-tier": "workload"
-     },
-     "tags_all": {
-      "access-tier": "workload",
-      "cost-center": "cc-1042",
-      "managed-by": "terraform",
-      "owner": "platform-team",
-      "realm": "asgard"
-     }
-    },
-    "after_unknown": {
-     "arn": true,
-     "id": true,
-     "tags": {},
-     "tags_all": {},
-     "unique_id": true
-    },
-    "before_sensitive": false,
-    "after_sensitive": {
-     "tags": {},
-     "tags_all": {}
-    }
-   }
-  },
-  {
-   "address": "aws_iam_user_policy.freyr_app",
-   "mode": "managed",
-   "type": "aws_iam_user_policy",
-   "name": "freyr_app",
-   "provider_name": "registry.terraform.io/hashicorp/aws",
-   "change": {
-    "actions": [
-     "create"
-    ],
-    "before": null,
-    "after": {
-     "name": "vault-app-access",
-     "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault/app/*\",\"Sid\":\"AppObjects\"},{\"Action\":\"s3:ListBucket\",\"Condition\":{\"StringLike\":{\"s3:prefix\":[\"app/*\"]}},\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::asgard-baldr-vault\",\"Sid\":\"ListOwnPrefix\"},{\"Action\":[\"kms:Decrypt\",\"kms:GenerateDataKey\"],\"Condition\":{\"StringEquals\":{\"kms:ViaService\":\"s3.ca-central-1.amazonaws.com\"}},\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"UseVaultKeyThroughS3Only\"}]}",
-     "user": "freyr-app"
-    },
-    "after_unknown": {
-     "id": true,
-     "name_prefix": true
     },
     "before_sensitive": false,
     "after_sensitive": {}
@@ -3088,7 +3364,7 @@
    "before_sensitive": false,
    "after_sensitive": false
   },
-  "app_access_key_id": {
+  "app_role_arn": {
    "actions": [
     "create"
    ],
@@ -3096,15 +3372,6 @@
    "after_unknown": true,
    "before_sensitive": false,
    "after_sensitive": false
-  },
-  "app_secret_access_key": {
-   "actions": [
-    "create"
-   ],
-   "before": null,
-   "after_unknown": true,
-   "before_sensitive": true,
-   "after_sensitive": true
   },
   "kms_key_id": {
    "actions": [
@@ -3142,6 +3409,15 @@
    "after_unknown": true,
    "before_sensitive": false,
    "after_sensitive": false
+  },
+  "workload_boundary_arn": {
+   "actions": [
+    "create"
+   ],
+   "before": null,
+   "after_unknown": true,
+   "before_sensitive": false,
+   "after_sensitive": false
   }
  },
  "prior_state": {
@@ -3166,9 +3442,9 @@
       "schema_version": 0,
       "values": {
        "account_id": "123456789012",
-       "arn": "arn:aws:iam::123456789012:user/odin",
+       "arn": "arn:aws:iam::123456789012:user/break-glass/odin",
        "id": "123456789012",
-       "user_id": "g8va6w43wcsjxj1qzimk"
+       "user_id": "8rt8aqcm0g336e3nvfyw"
       },
       "sensitive_values": {}
      }
@@ -3277,20 +3553,11 @@
       ]
      }
     },
-    "app_access_key_id": {
+    "app_role_arn": {
      "expression": {
       "references": [
-       "aws_iam_access_key.freyr_app.id",
-       "aws_iam_access_key.freyr_app"
-      ]
-     }
-    },
-    "app_secret_access_key": {
-     "sensitive": true,
-     "expression": {
-      "references": [
-       "aws_iam_access_key.freyr_app.secret",
-       "aws_iam_access_key.freyr_app"
+       "aws_iam_role.freyr_app.arn",
+       "aws_iam_role.freyr_app"
       ]
      }
     },
@@ -3323,6 +3590,14 @@
       "references": [
        "aws_s3_bucket.vault.id",
        "aws_s3_bucket.vault"
+      ]
+     }
+    },
+    "workload_boundary_arn": {
+     "expression": {
+      "references": [
+       "aws_iam_policy.workload_boundary.arn",
+       "aws_iam_policy.workload_boundary"
       ]
      }
     }
@@ -3411,6 +3686,8 @@
         "each.value.source",
         "each.value",
         "each.value.names",
+        "each.value",
+        "each.value.filter",
         "each.value"
        ]
       },
@@ -3514,16 +3791,22 @@
      "schema_version": 0
     },
     {
-     "address": "aws_iam_access_key.freyr_app",
+     "address": "aws_iam_instance_profile.freyr_app",
      "mode": "managed",
-     "type": "aws_iam_access_key",
+     "type": "aws_iam_instance_profile",
      "name": "freyr_app",
      "provider_config_key": "aws",
      "expressions": {
-      "user": {
+      "name": {
+       "constant_value": "freyr-app"
+      },
+      "path": {
+       "constant_value": "/service/"
+      },
+      "role": {
        "references": [
-        "aws_iam_user.freyr_app.name",
-        "aws_iam_user.freyr_app"
+        "aws_iam_role.freyr_app.name",
+        "aws_iam_role.freyr_app"
        ]
       }
      },
@@ -3548,6 +3831,34 @@
       },
       "url": {
        "constant_value": "https://token.actions.githubusercontent.com"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_policy.workload_boundary",
+     "mode": "managed",
+     "type": "aws_iam_policy",
+     "name": "workload_boundary",
+     "provider_config_key": "aws",
+     "expressions": {
+      "description": {
+       "constant_value": "Ceiling for every workload role: app data only. No IAM, no audit, no key management."
+      },
+      "name": {
+       "references": [
+        "local.boundary_name"
+       ]
+      },
+      "path": {
+       "constant_value": "/asgard/"
+      },
+      "policy": {
+       "references": [
+        "local.vault_arn",
+        "local.vault_arn",
+        "var.region"
+       ]
       }
      },
      "schema_version": 0
@@ -3583,6 +3894,39 @@
      ]
     },
     {
+     "address": "aws_iam_role.freyr_app",
+     "mode": "managed",
+     "type": "aws_iam_role",
+     "name": "freyr_app",
+     "provider_config_key": "aws",
+     "expressions": {
+      "assume_role_policy": {},
+      "description": {
+       "constant_value": "Freyr's application, on EC2"
+      },
+      "name": {
+       "constant_value": "freyr-app"
+      },
+      "path": {
+       "constant_value": "/service/"
+      },
+      "permissions_boundary": {
+       "references": [
+        "local.boundary_arn"
+       ]
+      },
+      "tags": {
+       "constant_value": {
+        "access-tier": "workload"
+       }
+      }
+     },
+     "schema_version": 0,
+     "depends_on": [
+      "aws_iam_policy.workload_boundary"
+     ]
+    },
+    {
      "address": "aws_iam_role.partner_ci",
      "mode": "managed",
      "type": "aws_iam_role",
@@ -3613,14 +3957,47 @@
       "policy": {
        "references": [
         "local.account_id",
+        "local.boundary_arn",
         "local.account_id",
-        "local.account_id"
+        "local.account_id",
+        "local.account_id",
+        "local.account_id",
+        "local.account_id",
+        "local.vault_arn",
+        "local.account_id",
+        "local.boundary_arn"
        ]
       },
       "role": {
        "references": [
         "aws_iam_role.deploy.id",
         "aws_iam_role.deploy"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_role_policy.freyr_app",
+     "mode": "managed",
+     "type": "aws_iam_role_policy",
+     "name": "freyr_app",
+     "provider_config_key": "aws",
+     "expressions": {
+      "name": {
+       "constant_value": "vault-app-access"
+      },
+      "policy": {
+       "references": [
+        "local.vault_arn",
+        "local.vault_arn",
+        "var.region"
+       ]
+      },
+      "role": {
+       "references": [
+        "aws_iam_role.freyr_app.id",
+        "aws_iam_role.freyr_app"
        ]
       }
      },
@@ -3641,53 +4018,6 @@
        "references": [
         "aws_iam_role.partner_ci.id",
         "aws_iam_role.partner_ci"
-       ]
-      }
-     },
-     "schema_version": 0
-    },
-    {
-     "address": "aws_iam_user.freyr_app",
-     "mode": "managed",
-     "type": "aws_iam_user",
-     "name": "freyr_app",
-     "provider_config_key": "aws",
-     "expressions": {
-      "name": {
-       "constant_value": "freyr-app"
-      },
-      "path": {
-       "constant_value": "/service/"
-      },
-      "tags": {
-       "constant_value": {
-        "access-tier": "workload"
-       }
-      }
-     },
-     "schema_version": 0
-    },
-    {
-     "address": "aws_iam_user_policy.freyr_app",
-     "mode": "managed",
-     "type": "aws_iam_user_policy",
-     "name": "freyr_app",
-     "provider_config_key": "aws",
-     "expressions": {
-      "name": {
-       "constant_value": "vault-app-access"
-      },
-      "policy": {
-       "references": [
-        "local.vault_arn",
-        "local.vault_arn",
-        "var.region"
-       ]
-      },
-      "user": {
-       "references": [
-        "aws_iam_user.freyr_app.name",
-        "aws_iam_user.freyr_app"
        ]
       }
      },
@@ -4306,9 +4636,33 @@
  },
  "relevant_attributes": [
   {
+   "resource": "aws_iam_role.deploy",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "aws_iam_role.freyr_app",
+   "attribute": [
+    "name"
+   ]
+  },
+  {
    "resource": "aws_cloudtrail.asgard",
    "attribute": [
     "name"
+   ]
+  },
+  {
+   "resource": "aws_iam_role.freyr_app",
+   "attribute": [
+    "arn"
+   ]
+  },
+  {
+   "resource": "aws_kms_key.asgard",
+   "attribute": [
+    "id"
    ]
   },
   {
@@ -4318,11 +4672,13 @@
    ]
   },
   {
-   "resource": "aws_cloudwatch_event_rule.muninn",
-   "attribute": []
+   "resource": "aws_iam_policy.workload_boundary",
+   "attribute": [
+    "arn"
+   ]
   },
   {
-   "resource": "aws_kms_key.asgard",
+   "resource": "aws_iam_role.freyr_app",
    "attribute": [
     "id"
    ]
@@ -4334,13 +4690,13 @@
    ]
   },
   {
-   "resource": "aws_s3_bucket.partner_share",
+   "resource": "aws_s3_bucket.logs",
    "attribute": [
-    "bucket"
+    "arn"
    ]
   },
   {
-   "resource": "aws_s3_bucket.partner_share",
+   "resource": "aws_s3_bucket.logs",
    "attribute": [
     "id"
    ]
@@ -4354,61 +4710,7 @@
   {
    "resource": "aws_s3_bucket.logs",
    "attribute": [
-    "arn"
-   ]
-  },
-  {
-   "resource": "aws_iam_user.freyr_app",
-   "attribute": [
-    "name"
-   ]
-  },
-  {
-   "resource": "aws_s3_bucket.logs",
-   "attribute": [
     "bucket"
-   ]
-  },
-  {
-   "resource": "aws_iam_role.deploy",
-   "attribute": [
-    "id"
-   ]
-  },
-  {
-   "resource": "aws_s3_bucket.logs",
-   "attribute": [
-    "id"
-   ]
-  },
-  {
-   "resource": "aws_vpc.asgard",
-   "attribute": [
-    "id"
-   ]
-  },
-  {
-   "resource": "aws_kms_key.asgard",
-   "attribute": [
-    "arn"
-   ]
-  },
-  {
-   "resource": "aws_iam_access_key.freyr_app",
-   "attribute": [
-    "secret"
-   ]
-  },
-  {
-   "resource": "aws_sns_topic.gjallarhorn",
-   "attribute": [
-    "arn"
-   ]
-  },
-  {
-   "resource": "aws_iam_access_key.freyr_app",
-   "attribute": [
-    "id"
    ]
   },
   {
@@ -4424,13 +4726,47 @@
    ]
   },
   {
+   "resource": "aws_cloudwatch_event_rule.muninn",
+   "attribute": []
+  },
+  {
+   "resource": "aws_sns_topic.gjallarhorn",
+   "attribute": [
+    "arn"
+   ]
+  },
+  {
    "resource": "aws_security_group.admin",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "aws_kms_key.asgard",
+   "attribute": [
+    "arn"
+   ]
+  },
+  {
+   "resource": "aws_s3_bucket.partner_share",
+   "attribute": [
+    "bucket"
+   ]
+  },
+  {
+   "resource": "aws_s3_bucket.partner_share",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "aws_vpc.asgard",
    "attribute": [
     "id"
    ]
   }
  ],
- "timestamp": "2026-12-17T03:56:42Z",
+ "timestamp": "2026-12-17T15:13:53Z",
  "applyable": true,
  "complete": true,
  "errored": false

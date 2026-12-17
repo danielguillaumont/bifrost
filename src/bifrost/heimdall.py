@@ -1,7 +1,8 @@
 """Heimdall: guardian of the Bifröst bridge. Nothing reaches Asgard unseen.
 
 The shift-left gate. Runs Tyr's laws on a Terraform plan (before anything is
-deployed), and:
+deployed), asks Frigg whether the plan opens an attack path (a chain of
+individually harmless permissions that ends at admin or the crown jewels), and:
   - writes SARIF so GitHub shows each finding as an annotation on the PR diff
   - writes a Markdown summary for the GitHub Actions job page
   - fails the pipeline when a finding is at or above the blocking severity
@@ -12,7 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import tyr
+from . import frigg, tyr
 from .model import from_plan
 
 _RESOURCE = re.compile(r'^[ \t]*resource\s+"([^"]+)"\s+"([^"]+)"', re.M)
@@ -32,8 +33,27 @@ def locate(sources: list[tuple[Path, str]]) -> dict[str, tuple[str, int]]:
     return where
 
 
+PATH_RULE = tyr.Law(
+    id="FRIGG-01", title="No attack path to admin or the crown jewels", severity="critical", kinds=(),
+    control="—", csf="Protect",
+    why="Each permission looks fine alone; chained together they let an outsider or a low-privilege identity take over.",
+    fix="Remove the permission named in the path (the choke point), pin the trust policy, or add a permissions boundary.")
+
+
 def scan_plan(plan: dict, sources: list[tuple[Path, str]] | None = None) -> dict:
-    report = tyr.evaluate(from_plan(plan), live=False)
+    resources = from_plan(plan)
+    report = tyr.evaluate(resources, live=False)
+    paths = frigg.analyze(resources)
+    report["attack_paths"] = paths
+    by_name = {(r.name): r for r in resources if r.kind in ("iam_user", "iam_role")}
+    for p in paths["findings"]:
+        r = by_name.get(p["start"])
+        report["findings"].append({
+            "law": PATH_RULE.id, "title": PATH_RULE.title, "severity": p["severity"], "control": PATH_RULE.control,
+            "csf": PATH_RULE.csf, "resource": r.label if r else p["start"], "address": r.address if r else p["start"],
+            "message": f"attack path: {p['entry']} → {p['summary']}", "fix": PATH_RULE.fix, "source": "plan",
+        })
+        report["counts"][p["severity"]] = report["counts"].get(p["severity"], 0) + 1
     where = locate(sources or [])
     for f in report["findings"]:
         base = f["address"].split("[", 1)[0]
@@ -49,7 +69,7 @@ def passed(report: dict, fail_on: str = "high") -> bool:
 
 def to_sarif(report: dict) -> dict:
     rules = []
-    for lw in tyr.LAWS:
+    for lw in [*tyr.LAWS, PATH_RULE]:
         rules.append({
             "id": lw.id,
             "name": lw.title,
@@ -82,7 +102,7 @@ def to_sarif(report: dict) -> dict:
             "tool": {"driver": {
                 "name": "Heimdall",
                 "informationUri": "https://github.com/danielguillaumont/bifrost",
-                "semanticVersion": "2.0.0",
+                "semanticVersion": "3.0.0",
                 "rules": rules,
             }},
             "results": results,

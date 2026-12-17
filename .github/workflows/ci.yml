@@ -18,6 +18,33 @@ env:
   NO_COLOR: "1"
 
 jobs:
+  hygiene:
+    name: Lint, dependency audit, secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to GitHub code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install --upgrade pip && pip install . "ruff==0.17.7" "pip-audit==2.10.1"
+      - name: ruff
+        run: ruff check src tests scripts --output-format github
+      - name: pip-audit (known vulnerabilities in the installed dependencies)
+        run: pip-audit --skip-editable --progress-spinner off
+      - name: Secret scan of the repository
+        run: bifrost leaks . --sarif leaks.sarif
+      - name: Leaks → code scanning
+        if: always() && hashFiles('leaks.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: leaks.sarif
+          category: secrets
+
   test:
     name: Tests + the full saga
     runs-on: ubuntu-latest
@@ -32,11 +59,13 @@ jobs:
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
-      - name: terraform fmt + validate
+      - name: terraform fmt + validate (asgard and the gleipnir guardrails)
         run: |
           terraform fmt -check -recursive terraform
-          terraform -chdir=terraform/asgard init -backend=false -input=false
-          terraform -chdir=terraform/asgard validate
+          for stack in asgard gleipnir; do
+            terraform -chdir=terraform/$stack init -backend=false -input=false
+            terraform -chdir=terraform/$stack validate
+          done
       - run: pip install -e ".[dev]"
       - name: pytest (unit tests + end-to-end saga against the local AWS)
         run: pytest -v
@@ -59,7 +88,7 @@ jobs:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
       - run: pip install .
-      - name: Plan terraform/asgard and scan it with Tyr's laws
+      - name: Plan terraform/asgard, scan it with Tyr's laws and Frigg's attack paths
         run: bifrost gate terraform/asgard --sarif heimdall.sarif --fail-on high
       - name: Findings → PR annotations (code scanning)
         if: always() && hashFiles('heimdall.sarif') != ''
@@ -68,10 +97,15 @@ jobs:
           sarif_file: heimdall.sarif
           category: heimdall
 
-  docker:
-    name: Container image
+  supply-chain:
+    name: Image scan, SBOM, provenance
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # image vulnerabilities → code scanning
+      id-token: write # sign the provenance attestation (Sigstore, keyless)
+      attestations: write # store it on GitHub
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --build-arg TERRAFORM_VERSION=${{ env.TERRAFORM_VERSION }} -t bifrost:ci .
@@ -79,3 +113,40 @@ jobs:
         run: |
           docker run --rm bifrost:ci laws
           test "$(docker run --rm --entrypoint id bifrost:ci -u)" != "0"
+      - name: SBOM of the image (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: bifrost:ci
+          format: spdx-json
+          output-file: bifrost-image.spdx.json
+          artifact-name: bifrost-image.spdx.json
+      - name: Vulnerability scan of the image (Grype; fail on fixable criticals)
+        id: grype
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: bifrost:ci
+          severity-cutoff: critical
+          only-fixed: true
+          fail-build: true
+          output-format: sarif
+      - name: Image vulnerabilities → code scanning
+        if: always() && steps.grype.outputs.sarif != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ steps.grype.outputs.sarif }}
+          category: grype
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build the wheel
+        run: pip install "build==1.6.1" && python -m build --wheel --outdir dist
+      - name: SLSA build provenance for the wheel (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.whl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bifrost-wheel
+          path: dist/*.whl
+          retention-days: 14

@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "IamUserKeysWorkOnlyFromTheCorporateNetwork",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "ArnLike": { "aws:PrincipalArn": "arn:aws:iam::*:user/*" },
+        "NotIpAddress": { "aws:SourceIp": ["10.0.0.0/8"] },
+        "Null": { "aws:SourceVpc": "true" },
+        "BoolIfExists": { "aws:ViaAWSService": "false" }
+      }
+    }
+  ]
+}

@@ -14,16 +14,28 @@ locals {
       title  = "MUN-03 Identity granted administrator permissions (T1098.003)"
       source = "aws.iam"
       names  = ["PutUserPolicy", "PutRolePolicy", "AttachUserPolicy", "AttachRolePolicy"]
+      filter = "{}"
     }
     "mun-04-logging-tampered" = {
       title  = "MUN-04 Audit logging stopped or changed (T1562.008)"
       source = "aws.cloudtrail"
       names  = ["StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors"]
+      filter = "{}"
     }
     "mun-08-kms-destroy" = {
       title  = "MUN-08 KMS key scheduled for deletion or disabled (T1485)"
       source = "aws.kms"
       names  = ["ScheduleKeyDeletion", "DisableKey"]
+      filter = "{}"
+    }
+    "mun-09-sg-opened" = {
+      title  = "MUN-09 Security group opened to the internet (T1562.007)"
+      source = "aws.ec2"
+      names  = ["AuthorizeSecurityGroupIngress"]
+      # content filter: only rules open to the whole internet (EventBridge matches any array element)
+      filter = jsonencode({
+        requestParameters = { ipPermissions = { items = { ipRanges = { items = { cidrIp = ["0.0.0.0/0"] } } } } }
+      })
     }
   }
 }
@@ -58,9 +70,7 @@ resource "aws_cloudwatch_event_rule" "muninn" {
   event_pattern = jsonencode({
     source        = [each.value.source]
     "detail-type" = ["AWS API Call via CloudTrail"]
-    detail = {
-      eventName = each.value.names
-    }
+    detail        = merge({ eventName = each.value.names }, jsondecode(each.value.filter))
   })
 
   tags = { Name = "muninn-${each.key}" }

@@ -31,6 +31,7 @@ IP_HUGINN = "10.20.9.11"      # the read-only posture scanner
 IP_LOKI = "203.0.113.66"      # the internet (TEST-NET-3, reserved for docs)
 
 UA_APP = "freyr-app/2.3 Boto3/1.x"
+UA_EC2_IMDS = "ec2.amazonaws.com"  # EC2 refreshing an instance role's credentials
 UA_HODR = "aws-cli/2.15.0 Python/3.11.6 Windows/11 exe/AMD64"
 UA_LOKI = "aws-cli/2.15.0 Python/3.11.6 Linux/6.5.0-kali3-amd64 exe/x86_64.kali"
 
@@ -78,16 +79,18 @@ class Actor:
     secret_key: str
     ip: str
     user_agent: str = "Boto3/1.x"
+    session_token: str | None = None  # set for temporary (STS) credentials
 
 
-def client(service: str, actor: Actor, endpoint: str):
+def client(service: str, actor: Actor, endpoint: str, region: str = REGION):
     """A boto3 client that signs as `actor` and reports the actor's source IP."""
     c = boto3.client(
         service,
         endpoint_url=endpoint,
-        region_name=REGION,
+        region_name=region,
         aws_access_key_id=actor.access_key,
         aws_secret_access_key=actor.secret_key,
+        aws_session_token=actor.session_token,
         config=Config(
             s3={"addressing_style": "path"},
             retries={"max_attempts": 1, "mode": "standard"},

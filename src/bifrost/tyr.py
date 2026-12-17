@@ -169,6 +169,16 @@ def access_keys(r):
     return out
 
 
+@law(id="TYR-IAM-05", title="Workloads use IAM roles, not IAM users with keys", severity="high",
+     kinds=("iam_user",), control="CIS 1.18", csf="Protect",
+     why="A service account's access key never expires and ends up in config files; a role's credentials rotate by themselves.",
+     fix="Run the workload under an IAM role (EC2 instance profile, ECS task role, IRSA) and delete the user.")
+def workload_users(r):
+    if r.props.get("path", "/").startswith("/service/") or r.tags.get("access-tier") == "workload":
+        return ["a workload runs as an IAM user (long-lived access keys)"]
+    return []
+
+
 # --------------------------------------------------------------------------
 # Data
 # --------------------------------------------------------------------------
