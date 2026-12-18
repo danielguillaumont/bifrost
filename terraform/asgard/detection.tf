@@ -49,6 +49,18 @@ locals {
       names   = ["DisableRule", "DeleteRule", "RemoveTargets", "PutRule", "DeleteTopic", "Unsubscribe"]
       filter  = "{}"
     }
+    "mun-16-agent-destructive" = {
+      title   = "MUN-16 AI agent made a destructive or permission-changing call (T1485)"
+      sources = ["aws.s3", "aws.iam", "aws.kms", "aws.cloudtrail", "aws.events", "aws.ec2"]
+      names = ["DeleteObject", "DeleteObjects", "DeleteBucket", "PutBucketPolicy", "PutBucketVersioning",
+        "PutBucketLifecycle", "PutRolePolicy", "AttachRolePolicy", "PutUserPolicy", "AttachUserPolicy",
+        "CreateAccessKey", "CreateUser", "UpdateAssumeRolePolicy", "TagRole", "UntagRole", "ScheduleKeyDeletion",
+      "DisableKey", "StopLogging", "PutEventSelectors", "DisableRule", "RemoveTargets", "AuthorizeSecurityGroupIngress"]
+      # content filter: only calls signed by a role under the /agent/ path (CloudTrail has no principal tags)
+      filter = jsonencode({
+        userIdentity = { sessionContext = { sessionIssuer = { arn = [{ prefix = "arn:aws:iam::${local.account_id}:role/agent/" }] } } }
+      })
+    }
     "mun-09-sg-opened" = {
       title   = "MUN-09 Security group opened to the internet (T1562.007)"
       sources = ["aws.ec2"]

@@ -17,6 +17,8 @@ import fnmatch
 import json
 from dataclasses import dataclass, field
 
+from . import realm
+
 UNKNOWN = object()  # a value Terraform will only know after apply
 
 
@@ -182,6 +184,17 @@ def _state_items(state: dict) -> tuple[list[dict], dict]:
     return items, {}
 
 
+# Terraform resources that run code as a role: (type, the attribute naming the role, Frigg's workload kind)
+WORKLOADS = [
+    ("aws_lambda_function", "role", "lambda:function"),
+    ("aws_codebuild_project", "service_role", "codebuild:project"),
+    ("aws_glue_dev_endpoint", "role_arn", "glue:devendpoint"),
+    ("aws_sagemaker_notebook_instance", "role_arn", "sagemaker:notebook"),
+    ("aws_cloudformation_stack", "iam_role_arn", "cloudformation:stack"),
+    ("aws_sfn_state_machine", "role_arn", "states:statemachine"),
+]
+
+
 def from_plan(plan: dict) -> list[Resource]:
     items, refs = _plan_items(plan)
     return _build(_TfIndex(items, refs), "plan")
@@ -310,6 +323,64 @@ def _build(ix: _TfIndex, source: str) -> list[Resource]:
                     stmts = parse_policy(_v(target["values"], "policy", target["unknown"]))
                     arn = arn or f"(new) {target['values'].get('name')}"
             by_item[parent["address"]].props["attached"].append({"arn": arn, "statements": stmts})
+
+    # --- IAM groups: a user's group policies apply to it ---
+    for g in ix.of_type("aws_iam_group"):
+        add(g, "iam_group", g["values"].get("name"), {"path": g["values"].get("path", "/"), "inline": {}, "attached": []})
+    for pol in ix.of_type("aws_iam_group_policy"):
+        parent = ix.parent(pol, "group", "aws_iam_group", "name")
+        if parent and parent["address"] in by_item:
+            name = pol["values"].get("name") or _strip_index(pol["address"])
+            by_item[parent["address"]].props["inline"][name] = parse_policy(_v(pol["values"], "policy", pol["unknown"]))
+    for att in ix.of_type("aws_iam_group_policy_attachment"):
+        parent = ix.parent(att, "group", "aws_iam_group", "name")
+        if parent and parent["address"] in by_item:
+            arn = att["values"].get("policy_arn")
+            stmts = managed_policy_statements(arn) if arn else None
+            if stmts is None:
+                target = ix.parent(att, "policy_arn", "aws_iam_policy", "arn")
+                if target and target["address"] in policies:
+                    stmts = parse_policy(_v(target["values"], "policy", target["unknown"]))
+                    arn = arn or f"(new) {target['values'].get('name')}"
+            by_item[parent["address"]].props["attached"].append({"arn": arn, "statements": stmts})
+    users = {r.name: r for r in res if r.kind == "iam_user"}
+    for m in ix.of_type("aws_iam_user_group_membership"):
+        u = users.get(m["values"].get("user"))
+        if u:
+            u.props.setdefault("groups", []).extend(x for x in m["values"].get("groups") or [] if isinstance(x, str))
+    for m in ix.of_type("aws_iam_group_membership"):
+        for name in m["values"].get("users") or []:
+            if name in users:
+                users[name].props.setdefault("groups", []).append(m["values"].get("group"))
+
+    # --- Workloads that run as a role (Frigg: taking one over is taking over its role) ---
+    roles = {r["address"]: r for r in ix.of_type("aws_iam_role")}
+
+    def role_arn(item: dict, attr: str) -> str | None:
+        target = ix.parent(item, attr, "aws_iam_role", "arn")
+        if target and target["address"] in roles:
+            v = target["values"]
+            return f"arn:aws:iam::{realm.ACCOUNT_ID}:role{v.get('path') or '/'}{v.get('name')}"
+        value = item["values"].get(attr)
+        return value if isinstance(value, str) and value.startswith("arn:") else None
+
+    for tf_type, attr, kind in WORKLOADS:
+        for w in ix.of_type(tf_type):
+            arn = role_arn(w, attr)
+            if arn:
+                add(w, "workload", w["values"].get("function_name") or w["values"].get("name") or _strip_index(w["address"]),
+                    {"type": kind, "role": arn})
+    for inst in ix.of_type("aws_instance"):
+        profile = ix.parent(inst, "iam_instance_profile", "aws_iam_instance_profile", "name")
+        arn = role_arn(profile, "role") if profile else None
+        if not arn and profile:
+            target = ix.parent(profile, "role", "aws_iam_role", "name")
+            if target:
+                v = target["values"]
+                arn = f"arn:aws:iam::{realm.ACCOUNT_ID}:role{v.get('path') or '/'}{v.get('name')}"
+        if arn:
+            add(inst, "workload", (inst["values"].get("tags") or {}).get("Name") or _strip_index(inst["address"]),
+                {"type": "ec2:instance", "role": arn})
 
     # --- Logging and keys ---
     for t in ix.of_type("aws_cloudtrail"):

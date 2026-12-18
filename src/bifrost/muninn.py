@@ -393,6 +393,26 @@ def workload_role_assumed(events):
     return hits
 
 
+AGENT_DESTRUCTIVE = re.compile(r"^(Delete|Put\w*Policy|Attach|Detach|Create(AccessKey|User|LoginProfile|PolicyVersion)|"
+                               r"Update(AssumeRolePolicy|LoginProfile|Trail)|PutBucket(Versioning|Lifecycle|Acl)|"
+                               r"ScheduleKeyDeletion|DisableKey|DisableRule|RemoveTargets|StopLogging|PutEventSelectors|"
+                               r"AuthorizeSecurityGroupIngress|Tag|Untag)")
+
+
+@detection(id="MUN-16", title="AI agent made a destructive or permission-changing call", severity="critical",
+           technique="T1485", tactic="Impact", realtime=True,
+           why="An AI agent's identity (role path /agent/) answers tickets and reads records; it has no business "
+               "deleting data or touching IAM. When it does, someone's text is steering it: prompt injection.")
+def agent_destructive(events):
+    by_session = defaultdict(list)
+    for e in events:
+        u = e.get("userIdentity") or {}
+        issuer = ((u.get("sessionContext") or {}).get("sessionIssuer") or {}).get("arn", "")
+        if u.get("type") == "AssumedRole" and ":role/agent/" in issuer and AGENT_DESTRUCTIVE.match(e.get("eventName", "")):
+            by_session[u.get("arn")].append(e)
+    return list(by_session.values())
+
+
 # --------------------------------------------------------------------------
 # Running, correlating, loading
 # --------------------------------------------------------------------------

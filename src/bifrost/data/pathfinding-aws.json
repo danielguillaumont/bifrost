@@ -1,0 +1,1710 @@
+{
+ "source": "https://github.com/DataDog/pathfinding.cloud",
+ "commit": "4ca07ccaee824296148744508415252c7f7547a1",
+ "license": "Apache-2.0",
+ "retrieved": "2026-12-18",
+ "note": "A subset of the fields of each AWS path in data/paths/aws/, unchanged apart from selection.",
+ "paths": [
+  {
+   "id": "apprunner-001",
+   "name": "iam:PassRole + apprunner:CreateService",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "apprunner"
+   ],
+   "required": [
+    "iam:PassRole",
+    "apprunner:CreateService"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts tasks.apprunner.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "apprunner-002",
+   "name": "apprunner:UpdateService",
+   "category": "existing-passrole",
+   "services": [
+    "apprunner"
+   ],
+   "required": [
+    "apprunner:UpdateService"
+   ],
+   "prerequisites": [
+    "An App Runner service must exist with an IAM role attached",
+    "The service's role must have administrative permissions"
+   ],
+   "parent": null
+  },
+  {
+   "id": "batch-001",
+   "name": "iam:PassRole + batch:RegisterJobDefinition + batch:SubmitJob",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "batch"
+   ],
+   "required": [
+    "iam:PassRole",
+    "batch:RegisterJobDefinition",
+    "batch:SubmitJob"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts batch.amazonaws.com to assume it (or can be assumed via the Batch Fargate execution chain)",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "An existing Batch job queue and compute environment must be available in the account"
+   ],
+   "parent": null
+  },
+  {
+   "id": "batch-002",
+   "name": "batch:SubmitJob",
+   "category": "existing-passrole",
+   "services": [
+    "iam",
+    "batch"
+   ],
+   "required": [
+    "batch:SubmitJob"
+   ],
+   "prerequisites": [
+    "An existing Batch job definition must have an IAM role set as the jobRoleArn",
+    "The jobRoleArn role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "An existing Batch job queue must be available to submit jobs to"
+   ],
+   "parent": null
+  },
+  {
+   "id": "batch-003",
+   "name": "iam:PassRole + batch:CreateComputeEnvironment + batch:CreateJobQueue + batch:RegisterJobDefinition + batch:SubmitJob",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "batch"
+   ],
+   "required": [
+    "iam:PassRole",
+    "batch:CreateComputeEnvironment",
+    "batch:CreateJobQueue",
+    "batch:RegisterJobDefinition",
+    "batch:SubmitJob"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts ecs-tasks.amazonaws.com to assume it (so it can be passed as jobRoleArn to a Batch job definition)",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "A Batch execution role must exist that trusts ecs-tasks.amazonaws.com with the AmazonECSTaskExecutionRolePolicy attached, required for Fargate to pull container images",
+    "A VPC subnet with internet access (public subnet or NAT gateway) must be available for the Fargate compute environment"
+   ],
+   "parent": "batch-001"
+  },
+  {
+   "id": "bedrock-001",
+   "name": "iam:PassRole + bedrock-agentcore:CreateCodeInterpreter + bedrock-agentcore:StartCodeInterpreterSession + bedrock-agentcore:InvokeCodeInterpreter",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "iam:PassRole",
+    "bedrock-agentcore:CreateCodeInterpreter",
+    "bedrock-agentcore:StartCodeInterpreterSession",
+    "bedrock-agentcore:InvokeCodeInterpreter"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts bedrock-agentcore.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "bedrock-002",
+   "name": "bedrock-agentcore:StartCodeInterpreterSession + bedrock-agentcore:InvokeCodeInterpreter",
+   "category": "existing-passrole",
+   "services": [
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "bedrock-agentcore:StartCodeInterpreterSession",
+    "bedrock-agentcore:InvokeCodeInterpreter"
+   ],
+   "prerequisites": [
+    "A Bedrock AgentCore code interpreter must exist with an IAM execution role attached",
+    "The interpreter's role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The interpreter must be in a running or ready state"
+   ],
+   "parent": null
+  },
+  {
+   "id": "bedrock-003",
+   "name": "iam:PassRole + bedrock-agentcore:CreateAgentRuntime + bedrock-agentcore:CreateAgentRuntimeEndpoint + bedrock-agentcore:CreateWorkloadIdentity + bedrock-agentcore:InvokeAgentRuntimeCommand",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "iam:PassRole",
+    "bedrock-agentcore:CreateAgentRuntime",
+    "bedrock-agentcore:CreateAgentRuntimeEndpoint",
+    "bedrock-agentcore:CreateWorkloadIdentity",
+    "bedrock-agentcore:InvokeAgentRuntimeCommand"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts bedrock-agentcore.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "bedrock-004",
+   "name": "bedrock-agentcore:InvokeAgentRuntimeCommand",
+   "category": "existing-passrole",
+   "services": [
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "bedrock-agentcore:InvokeAgentRuntimeCommand"
+   ],
+   "prerequisites": [
+    "An AgentCore Runtime or Harness must exist with an IAM execution role attached",
+    "The resource must use IAM as its Inbound Auth type (resources configured to use JWT reject InvokeAgentRuntimeCommand)",
+    "The execution role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "bedrock-005",
+   "name": "iam:PassRole + bedrock-agentcore:CreateHarness + bedrock-agentcore:CreateAgentRuntime + bedrock-agentcore:CreateAgentRuntimeEndpoint + bedrock-agentcore:CreateWorkloadIdentity + bedrock-agentcore:GetAgentRuntime + bedrock-agentcore:GetHarness + bedrock-agentcore:InvokeAgentRuntimeCommand",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "iam:PassRole",
+    "bedrock-agentcore:CreateHarness",
+    "bedrock-agentcore:CreateAgentRuntime",
+    "bedrock-agentcore:CreateAgentRuntimeEndpoint",
+    "bedrock-agentcore:CreateWorkloadIdentity",
+    "bedrock-agentcore:GetAgentRuntime",
+    "bedrock-agentcore:GetHarness",
+    "bedrock-agentcore:InvokeAgentRuntimeCommand"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts bedrock-agentcore.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "At least one Bedrock foundation model must be enabled in the account (required at CreateHarness time to specify which model backs the Harness; the model is never invoked by the attack)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "bedrock-006",
+   "name": "iam:PassRole + bedrock-agentcore:CreateBrowser + bedrock-agentcore:StartBrowserSession + bedrock-agentcore:ConnectBrowserAutomationStream",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "iam:PassRole",
+    "bedrock-agentcore:CreateBrowser",
+    "bedrock-agentcore:StartBrowserSession",
+    "bedrock-agentcore:ConnectBrowserAutomationStream"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts bedrock-agentcore.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "bedrock-007",
+   "name": "bedrock-agentcore:StartBrowserSession + bedrock-agentcore:ConnectBrowserAutomationStream",
+   "category": "existing-passrole",
+   "services": [
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "bedrock-agentcore:StartBrowserSession",
+    "bedrock-agentcore:ConnectBrowserAutomationStream"
+   ],
+   "prerequisites": [
+    "An AgentCore Custom Browser must exist with an IAM execution role attached",
+    "The browser execution role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "bedrock-008",
+   "name": "bedrock-agentcore:InvokeAgentRuntimeCommandShell",
+   "category": "existing-passrole",
+   "services": [
+    "bedrock-agentcore"
+   ],
+   "required": [
+    "bedrock-agentcore:InvokeAgentRuntimeCommandShell"
+   ],
+   "prerequisites": [
+    "An AgentCore Runtime must exist with an IAM execution role attached",
+    "The runtime must use IAM as its Inbound Auth type (runtimes configured to use JWT reject InvokeAgentRuntimeCommandShell)",
+    "The runtime must have been created or redeployed after June 5, 2026, when the CommandShell endpoint was added",
+    "The execution role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "braket-001",
+   "name": "iam:PassRole + braket:CreateJob",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "braket"
+   ],
+   "required": [
+    "iam:PassRole",
+    "braket:CreateJob"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts braket.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "An S3 bucket must be accessible for job output storage (required by Braket)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "cloudformation-001",
+   "name": "iam:PassRole + cloudformation:CreateStack",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "cloudformation"
+   ],
+   "required": [
+    "iam:PassRole",
+    "cloudformation:CreateStack"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts cloudformation.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "cloudformation-002",
+   "name": "cloudformation:UpdateStack",
+   "category": "existing-passrole",
+   "services": [
+    "cloudformation",
+    "iam"
+   ],
+   "required": [
+    "cloudformation:UpdateStack"
+   ],
+   "prerequisites": [
+    "A CloudFormation stack must exist with an administrative service role (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The principal must have permission to update that specific stack"
+   ],
+   "parent": null
+  },
+  {
+   "id": "cloudformation-003",
+   "name": "iam:PassRole + cloudformation:CreateStackSet + cloudformation:CreateStackInstances",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "cloudformation"
+   ],
+   "required": [
+    "iam:PassRole",
+    "cloudformation:CreateStackSet",
+    "cloudformation:CreateStackInstances"
+   ],
+   "prerequisites": [
+    "A privileged IAM role must exist that can be passed as a StackSet execution role",
+    "The execution role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "An administration role must exist that trusts cloudformation.amazonaws.com and has permissions to assume the execution role"
+   ],
+   "parent": null
+  },
+  {
+   "id": "cloudformation-004",
+   "name": "iam:PassRole + cloudformation:UpdateStackSet",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "cloudformation"
+   ],
+   "required": [
+    "iam:PassRole",
+    "cloudformation:UpdateStackSet"
+   ],
+   "prerequisites": [
+    "A CloudFormation StackSet must exist that the principal can update",
+    "The StackSet must have an execution role with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The StackSet must have at least one stack instance deployed, or the principal must have permission to create stack instances"
+   ],
+   "parent": null
+  },
+  {
+   "id": "cloudformation-005",
+   "name": "cloudformation:CreateChangeSet + cloudformation:ExecuteChangeSet",
+   "category": "new-passrole",
+   "services": [
+    "cloudformation",
+    "iam"
+   ],
+   "required": [
+    "cloudformation:CreateChangeSet",
+    "cloudformation:ExecuteChangeSet"
+   ],
+   "prerequisites": [
+    "An existing CloudFormation stack must exist with a service role attached",
+    "The stack's service role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "codebuild-001",
+   "name": "iam:PassRole + codebuild:CreateProject + codebuild:StartBuild",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "codebuild"
+   ],
+   "required": [
+    "iam:PassRole",
+    "codebuild:CreateProject",
+    "codebuild:StartBuild"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts codebuild.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "codebuild-002",
+   "name": "codebuild:StartBuild",
+   "category": "existing-passrole",
+   "services": [
+    "codebuild",
+    "iam"
+   ],
+   "required": [
+    "codebuild:StartBuild"
+   ],
+   "prerequisites": [
+    "A CodeBuild project must already exist in the account",
+    "The existing project must have a service role with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The project must allow buildspec overrides (default behavior unless explicitly disabled)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "codebuild-003",
+   "name": "codebuild:StartBuildBatch",
+   "category": "existing-passrole",
+   "services": [
+    "codebuild",
+    "iam"
+   ],
+   "required": [
+    "codebuild:StartBuildBatch"
+   ],
+   "prerequisites": [
+    "A CodeBuild project must already exist in the account that is configured for batch builds",
+    "The existing project must have a service role with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The project must allow buildspec overrides (default behavior unless explicitly disabled)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "codebuild-004",
+   "name": "iam:PassRole + codebuild:CreateProject + codebuild:StartBuildBatch",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "codebuild"
+   ],
+   "required": [
+    "iam:PassRole",
+    "codebuild:CreateProject",
+    "codebuild:StartBuildBatch"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts codebuild.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "codedeploy-001",
+   "name": "codedeploy:CreateDeployment",
+   "category": "existing-passrole",
+   "services": [
+    "iam",
+    "codedeploy",
+    "ec2"
+   ],
+   "required": [
+    "codedeploy:CreateDeployment",
+    "codedeploy:RegisterApplicationRevision",
+    "codedeploy:GetDeploymentConfig"
+   ],
+   "prerequisites": [
+    "An existing CodeDeploy deployment group must be configured to target EC2 instances",
+    "The target EC2 instances must already have an admin IAM instance profile attached",
+    "The CodeDeploy agent must be installed and running on the target instances",
+    "An S3 bucket must be accessible to stage the malicious deployment revision"
+   ],
+   "parent": null
+  },
+  {
+   "id": "cognitoidentity-001",
+   "name": "iam:PassRole + cognito-identity:SetIdentityPoolRoles",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "cognito-identity"
+   ],
+   "required": [
+    "iam:PassRole",
+    "cognito-identity:SetIdentityPoolRoles"
+   ],
+   "prerequisites": [
+    "An existing Cognito Identity Pool must be present with unauthenticated access enabled",
+    "A role must exist that trusts cognito-identity.amazonaws.com to assume it (with the sts:AssumeRoleWithWebIdentity action in its trust policy)",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "datapipeline-001",
+   "name": "iam:PassRole + datapipeline:CreatePipeline + datapipeline:PutPipelineDefinition + datapipeline:ActivatePipeline",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "datapipeline"
+   ],
+   "required": [
+    "iam:PassRole",
+    "datapipeline:CreatePipeline",
+    "datapipeline:PutPipelineDefinition",
+    "datapipeline:ActivatePipeline"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts datapipeline.amazonaws.com or elasticmapreduce.amazonaws.com",
+    "The role must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ec2-001",
+   "name": "iam:PassRole + ec2:RunInstances",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ec2"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ec2:RunInstances"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts ec2.amazonaws.com to assume it",
+    "The role must have an instance profile associated with it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ec2-002",
+   "name": "ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances",
+   "category": "existing-passrole",
+   "services": [
+    "ec2"
+   ],
+   "required": [
+    "ec2:ModifyInstanceAttribute",
+    "ec2:StopInstances",
+    "ec2:StartInstances"
+   ],
+   "prerequisites": [
+    "EC2 instance must have an instance profile attached to an IAM role",
+    "Target EC2 instance must have a role with administrative permissions attached"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ec2-003",
+   "name": "iam:PassRole + ec2:RequestSpotInstances",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ec2"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ec2:RequestSpotInstances"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts ec2.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The role must have an instance profile associated with it",
+    "A VPC and subnet must be available for launching the Spot Instance"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ec2-005",
+   "name": "ec2:CreateLaunchTemplateVersion + ec2:ModifyLaunchTemplate",
+   "category": "existing-passrole",
+   "services": [
+    "iam",
+    "ec2"
+   ],
+   "required": [
+    "ec2:CreateLaunchTemplateVersion",
+    "ec2:ModifyLaunchTemplate"
+   ],
+   "prerequisites": [
+    "An existing EC2 launch template must already have an admin IAM instance profile attached",
+    "An Auto Scaling Group, EC2 Fleet, or other mechanism must reference the launch template (or the attacker has ec2:RunInstances to trigger a launch manually)",
+    "The admin instance profile role must have permissions to call iam:AttachUserPolicy"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ec2instanceconnect-003",
+   "name": "ec2-instance-connect:SendSSHPublicKey",
+   "category": "existing-passrole",
+   "services": [
+    "ec2",
+    "ec2-instance-connect"
+   ],
+   "required": [
+    "ec2-instance-connect:SendSSHPublicKey",
+    "ec2:DescribeInstances"
+   ],
+   "prerequisites": [
+    "An EC2 instance must exist with EC2 Instance Connect enabled (Amazon Linux 2 or Ubuntu 16.04+)",
+    "The instance must have an IAM role with administrative permissions attached",
+    "The instance must be running",
+    "Network access must allow SSH (port 22) to the instance"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ecs-001",
+   "name": "iam:PassRole + ecs:CreateCluster + ecs:RegisterTaskDefinition + ecs:CreateService",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:CreateCluster",
+    "ecs:RegisterTaskDefinition",
+    "ecs:CreateService"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts ecs-tasks.amazonaws.com service principal",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": "ecs-003"
+  },
+  {
+   "id": "ecs-002",
+   "name": "iam:PassRole + ecs:CreateCluster + ecs:RegisterTaskDefinition + ecs:RunTask",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:CreateCluster",
+    "ecs:RegisterTaskDefinition",
+    "ecs:RunTask"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts ecs-tasks.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": "ecs-004"
+  },
+  {
+   "id": "ecs-003",
+   "name": "iam:PassRole + ecs:RegisterTaskDefinition + ecs:CreateService",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:RegisterTaskDefinition",
+    "ecs:CreateService"
+   ],
+   "prerequisites": [
+    "An ECS cluster must exist in the account",
+    "A role must exist that trusts ecs-tasks.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ecs-004",
+   "name": "iam:PassRole + ecs:RegisterTaskDefinition + ecs:RunTask",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:RegisterTaskDefinition",
+    "ecs:RunTask"
+   ],
+   "prerequisites": [
+    "An ECS cluster must exist in the account",
+    "A role must exist that trusts ecs-tasks.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ecs-005",
+   "name": "iam:PassRole + ecs:RegisterTaskDefinition + ecs:StartTask",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:RegisterTaskDefinition",
+    "ecs:StartTask"
+   ],
+   "prerequisites": [
+    "An ECS cluster must exist with at least one registered EC2 container instance",
+    "A role must exist that trusts ecs-tasks.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ecs-006",
+   "name": "ecs:ExecuteCommand + ecs:DescribeTasks",
+   "category": "existing-passrole",
+   "services": [
+    "ecs"
+   ],
+   "required": [
+    "ecs:ExecuteCommand",
+    "ecs:DescribeTasks"
+   ],
+   "prerequisites": [
+    "An ECS service must have ECS Exec explicitly enabled (`enable_execute_command = true`) - this is disabled by default and does not work on default ECS services",
+    "The service must have at least one running task",
+    "The task must have a task role with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The ECS Exec agent (SSM agent) must be running and healthy in the container",
+    "The attacker must have the AWS Systems Manager Session Manager plugin installed locally",
+    "Network connectivity must allow SSM session establishment (task needs outbound internet or VPC endpoints)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ecs-007",
+   "name": "iam:PassRole + ecs:StartTask + ecs:RegisterContainerInstance",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs",
+    "ec2"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:RegisterContainerInstance",
+    "ecs:StartTask"
+   ],
+   "prerequisites": [
+    "Attacker has Remote Code Execution (RCE) on an EC2 instance whose instance role has the required permissions",
+    "An ECS cluster must exist in the account",
+    "An existing task definition must be available in the cluster",
+    "A role must exist that trusts ecs-tasks.amazonaws.com with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ecs-008",
+   "name": "iam:PassRole + ecs:RunTask",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:RunTask"
+   ],
+   "prerequisites": [
+    "An ECS cluster must exist in the account",
+    "An existing task definition must be available in the cluster (no ecs:RegisterTaskDefinition required)",
+    "A role must exist that trusts ecs-tasks.amazonaws.com with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "A subnet must be available for Fargate launch type network configuration"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ecs-009",
+   "name": "iam:PassRole + ecs:StartTask",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ecs"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ecs:StartTask"
+   ],
+   "prerequisites": [
+    "An ECS cluster must exist with at least one registered EC2 container instance",
+    "An existing task definition must be available in the cluster (no ecs:RegisterTaskDefinition required)",
+    "A role must exist that trusts ecs-tasks.amazonaws.com with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "emr-001",
+   "name": "iam:PassRole + elasticmapreduce:RunJobFlow",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "emr"
+   ],
+   "required": [
+    "iam:PassRole",
+    "elasticmapreduce:RunJobFlow"
+   ],
+   "prerequisites": [
+    "A role must exist that can be used as an EC2 instance profile and trusts ec2.amazonaws.com",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "A role must exist that can serve as the EMR service role (trusts elasticmapreduce.amazonaws.com)",
+    "The AWS EMR service-linked role (AWSServiceRoleForEMRCleanup) must exist in the account"
+   ],
+   "parent": null
+  },
+  {
+   "id": "emrserverless-001",
+   "name": "iam:PassRole + emr-serverless:CreateApplication + emr-serverless:StartJobRun",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "emr"
+   ],
+   "required": [
+    "iam:PassRole",
+    "emr-serverless:CreateApplication",
+    "emr-serverless:StartJobRun"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts emr-serverless.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The AWS EMR Serverless service-linked role (AWSServiceRoleForAmazonEMRServerless) must exist in the account",
+    "An S3 bucket must be accessible for job script storage and EMR Serverless logs"
+   ],
+   "parent": null
+  },
+  {
+   "id": "gamelift-001",
+   "name": "iam:PassRole + gamelift:CreateBuild + gamelift:CreateFleet",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "gamelift"
+   ],
+   "required": [
+    "iam:PassRole",
+    "gamelift:CreateBuild",
+    "gamelift:CreateFleet",
+    "gamelift:RequestUploadCredentials"
+   ],
+   "prerequisites": [
+    "A role must exist that can be used as an EC2 instance role (trusts ec2.amazonaws.com)",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "glue-001",
+   "name": "iam:PassRole + glue:CreateDevEndpoint",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "glue"
+   ],
+   "required": [
+    "iam:PassRole",
+    "glue:CreateDevEndpoint"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts glue.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "glue-002",
+   "name": "glue:UpdateDevEndpoint",
+   "category": "existing-passrole",
+   "services": [
+    "glue"
+   ],
+   "required": [
+    "glue:UpdateDevEndpoint"
+   ],
+   "prerequisites": [
+    "A Glue development endpoint must already exist",
+    "The endpoint's attached role must have administrative permissions"
+   ],
+   "parent": null
+  },
+  {
+   "id": "glue-003",
+   "name": "iam:PassRole + glue:CreateJob + glue:StartJobRun",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "glue"
+   ],
+   "required": [
+    "iam:PassRole",
+    "glue:CreateJob",
+    "glue:StartJobRun"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts glue.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "glue-004",
+   "name": "iam:PassRole + glue:CreateJob + glue:CreateTrigger",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "glue"
+   ],
+   "required": [
+    "iam:PassRole",
+    "glue:CreateJob",
+    "glue:CreateTrigger"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts glue.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "glue-005",
+   "name": "iam:PassRole + glue:UpdateJob + glue:StartJobRun",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "glue"
+   ],
+   "required": [
+    "iam:PassRole",
+    "glue:UpdateJob",
+    "glue:StartJobRun"
+   ],
+   "prerequisites": [
+    "An existing Glue job must be present in the environment that can be modified",
+    "A role must exist that trusts glue.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "glue-006",
+   "name": "iam:PassRole + glue:UpdateJob + glue:CreateTrigger",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "glue"
+   ],
+   "required": [
+    "iam:PassRole",
+    "glue:UpdateJob",
+    "glue:CreateTrigger"
+   ],
+   "prerequisites": [
+    "An existing Glue job must be present in the environment that can be modified",
+    "A role must exist that trusts glue.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "glue-007",
+   "name": "iam:PassRole + glue:CreateSession + glue:RunStatement",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "glue"
+   ],
+   "required": [
+    "iam:PassRole",
+    "glue:CreateSession",
+    "glue:RunStatement"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts glue.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "iam-001",
+   "name": "iam:CreatePolicyVersion",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:CreatePolicyVersion"
+   ],
+   "prerequisites": [
+    "Policy must already be attached to the actor's user, role, or group"
+   ],
+   "parent": null
+  },
+  {
+   "id": "iam-002",
+   "name": "iam:CreateAccessKey",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:CreateAccessKey"
+   ],
+   "prerequisites": [
+    "Target user must have fewer than 2 access keys already",
+    "Target user must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "iam-003",
+   "name": "iam:CreateAccessKey + iam:DeleteAccessKey",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:CreateAccessKey",
+    "iam:DeleteAccessKey"
+   ],
+   "prerequisites": [
+    "Target user has 2 access keys (maximum allowed)",
+    "Target user must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": "iam-002"
+  },
+  {
+   "id": "iam-004",
+   "name": "iam:CreateLoginProfile",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:CreateLoginProfile"
+   ],
+   "prerequisites": [
+    "Target user must NOT currently have a login profile",
+    "Target user must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "iam-005",
+   "name": "iam:PutRolePolicy",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:PutRolePolicy"
+   ],
+   "prerequisites": [
+    "Principal must be a role (not a user, since IAM users cannot have inline role policies)",
+    "The role must have `iam:PutRolePolicy` permission on itself"
+   ],
+   "parent": null
+  },
+  {
+   "id": "iam-006",
+   "name": "iam:UpdateLoginProfile",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:UpdateLoginProfile"
+   ],
+   "prerequisites": [
+    "Target user must already have a login profile (password)",
+    "Target user must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "iam-007",
+   "name": "iam:PutUserPolicy",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:PutUserPolicy"
+   ],
+   "prerequisites": [],
+   "parent": null
+  },
+  {
+   "id": "iam-008",
+   "name": "iam:AttachUserPolicy",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:AttachUserPolicy"
+   ],
+   "prerequisites": [],
+   "parent": null
+  },
+  {
+   "id": "iam-009",
+   "name": "iam:AttachRolePolicy",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:AttachRolePolicy"
+   ],
+   "prerequisites": [],
+   "parent": null
+  },
+  {
+   "id": "iam-010",
+   "name": "iam:AttachGroupPolicy",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:AttachGroupPolicy"
+   ],
+   "prerequisites": [],
+   "parent": null
+  },
+  {
+   "id": "iam-011",
+   "name": "iam:PutGroupPolicy",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:PutGroupPolicy"
+   ],
+   "prerequisites": [],
+   "parent": null
+  },
+  {
+   "id": "iam-012",
+   "name": "iam:UpdateAssumeRolePolicy",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:UpdateAssumeRolePolicy"
+   ],
+   "prerequisites": [],
+   "parent": null
+  },
+  {
+   "id": "iam-013",
+   "name": "iam:AddUserToGroup",
+   "category": "self-escalation",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:AddUserToGroup"
+   ],
+   "prerequisites": [
+    "A group must exist with administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "iam-014",
+   "name": "iam:AttachRolePolicy + sts:AssumeRole",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:AttachRolePolicy",
+    "sts:AssumeRole"
+   ],
+   "prerequisites": [
+    "A target role must exist that you have `iam:AttachRolePolicy` permission on",
+    "You must have `sts:AssumeRole` permission scoped to the target role",
+    "**Critical**: The target role must have a trust policy that explicitly allows your principal to assume it (e.g., your user or role ARN must be in the Principal element of the role's trust policy)",
+    "The starting principal must have both permissions (iam:AttachRolePolicy AND sts:AssumeRole) scoped to the same target role",
+    "An AWS-managed or customer-managed policy with administrative permissions must exist that you can attach (e.g., AdministratorAccess)"
+   ],
+   "parent": "iam-009"
+  },
+  {
+   "id": "iam-015",
+   "name": "iam:AttachUserPolicy + iam:CreateAccessKey",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:AttachUserPolicy",
+    "iam:CreateAccessKey"
+   ],
+   "prerequisites": [
+    "A target IAM user must exist that you have `iam:AttachUserPolicy` permission on",
+    "You must have `iam:CreateAccessKey` permission scoped to the target user",
+    "The target user must have fewer than 2 access keys (AWS enforces a limit of 2 access keys per IAM user)",
+    "An AWS-managed or customer-managed policy with administrative permissions must exist that you can attach (e.g., AdministratorAccess)"
+   ],
+   "parent": "iam-008"
+  },
+  {
+   "id": "iam-016",
+   "name": "iam:CreatePolicyVersion + sts:AssumeRole",
+   "category": "principal-access",
+   "services": [
+    "iam",
+    "sts"
+   ],
+   "required": [
+    "iam:CreatePolicyVersion",
+    "sts:AssumeRole"
+   ],
+   "prerequisites": [
+    "A customer-managed policy must exist that is attached to a target role",
+    "You must have `iam:CreatePolicyVersion` permission on that customer-managed policy",
+    "You must have `sts:AssumeRole` permission scoped to the target role",
+    "**Critical**: The target role must have a trust policy that explicitly allows your principal to assume it (e.g., your user or role ARN must be in the Principal element of the role's trust policy)"
+   ],
+   "parent": "iam-001"
+  },
+  {
+   "id": "iam-017",
+   "name": "iam:PutRolePolicy + sts:AssumeRole",
+   "category": "principal-access",
+   "services": [
+    "iam",
+    "sts"
+   ],
+   "required": [
+    "iam:PutRolePolicy",
+    "sts:AssumeRole"
+   ],
+   "prerequisites": [
+    "A target role must exist that you have `iam:PutRolePolicy` permission on",
+    "You must have `sts:AssumeRole` permission scoped to the target role",
+    "**Critical**: The target role must have a trust policy that explicitly allows your principal to assume it (e.g., your user or role ARN must be in the Principal element of the role's trust policy)"
+   ],
+   "parent": "iam-005"
+  },
+  {
+   "id": "iam-018",
+   "name": "iam:PutUserPolicy + iam:CreateAccessKey",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:PutUserPolicy",
+    "iam:CreateAccessKey"
+   ],
+   "prerequisites": [
+    "A target IAM user must exist that you have `iam:PutUserPolicy` permission on",
+    "You must have `iam:CreateAccessKey` permission scoped to the target user",
+    "The target user must have fewer than 2 access keys (AWS enforces a limit of 2 access keys per IAM user)"
+   ],
+   "parent": "iam-007"
+  },
+  {
+   "id": "iam-019",
+   "name": "iam:AttachRolePolicy + iam:UpdateAssumeRolePolicy",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:AttachRolePolicy",
+    "iam:UpdateAssumeRolePolicy"
+   ],
+   "prerequisites": [
+    "An IAM role must exist that you have both `iam:AttachRolePolicy` and `iam:UpdateAssumeRolePolicy` permissions on",
+    "An administrative managed policy must exist in the account to attach (e.g., AdministratorAccess)"
+   ],
+   "parent": "iam-009"
+  },
+  {
+   "id": "iam-020",
+   "name": "iam:CreatePolicyVersion + iam:UpdateAssumeRolePolicy",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:CreatePolicyVersion",
+    "iam:UpdateAssumeRolePolicy"
+   ],
+   "prerequisites": [
+    "A customer-managed IAM policy must exist that is attached to a target role",
+    "You must have `iam:CreatePolicyVersion` permission on that customer-managed policy",
+    "You must have `iam:UpdateAssumeRolePolicy` permission on the target role",
+    "The target role must have a customer-managed policy attached (not just AWS-managed policies, which cannot be modified)"
+   ],
+   "parent": "iam-001"
+  },
+  {
+   "id": "iam-021",
+   "name": "iam:PutRolePolicy + iam:UpdateAssumeRolePolicy",
+   "category": "principal-access",
+   "services": [
+    "iam"
+   ],
+   "required": [
+    "iam:PutRolePolicy",
+    "iam:UpdateAssumeRolePolicy"
+   ],
+   "prerequisites": [
+    "A target IAM role must exist that you have both `iam:PutRolePolicy` and `iam:UpdateAssumeRolePolicy` permissions on"
+   ],
+   "parent": "iam-005"
+  },
+  {
+   "id": "imagebuilder-001",
+   "name": "iam:PassRole + imagebuilder:CreateComponent + imagebuilder:CreateImageRecipe + imagebuilder:CreateInfrastructureConfiguration + imagebuilder:CreateImage",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "imagebuilder",
+    "ec2"
+   ],
+   "required": [
+    "iam:PassRole",
+    "imagebuilder:CreateComponent",
+    "imagebuilder:CreateImageRecipe",
+    "imagebuilder:CreateInfrastructureConfiguration",
+    "imagebuilder:CreateImage"
+   ],
+   "prerequisites": [
+    "A role must exist that can be used as an EC2 instance profile (trusts ec2.amazonaws.com)",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The AWS Image Builder service-linked role (AWSServiceRoleForImageBuilder) must exist in the account",
+    "The EC2ImageBuilderLifecycleAccessPolicy policy or equivalent must be attached to the instance profile role"
+   ],
+   "parent": null
+  },
+  {
+   "id": "kinesisanalytics-001",
+   "name": "iam:PassRole + kinesisanalytics:CreateApplication + kinesisanalytics:StartApplication",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "kinesisanalytics"
+   ],
+   "required": [
+    "iam:PassRole",
+    "kinesisanalytics:CreateApplication",
+    "kinesisanalytics:StartApplication"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts kinesisanalytics.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "An S3 bucket must be accessible containing the malicious Flink application JAR"
+   ],
+   "parent": null
+  },
+  {
+   "id": "lambda-001",
+   "name": "iam:PassRole + lambda:CreateFunction + lambda:InvokeFunction",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "lambda"
+   ],
+   "required": [
+    "iam:PassRole",
+    "lambda:CreateFunction",
+    "lambda:InvokeFunction"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts lambda.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "lambda-002",
+   "name": "iam:PassRole + lambda:CreateFunction + lambda:CreateEventSourceMapping",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "lambda"
+   ],
+   "required": [
+    "iam:PassRole",
+    "lambda:CreateFunction",
+    "lambda:CreateEventSourceMapping"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts lambda.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)",
+    "An event source must exist (DynamoDB stream, Kinesis stream, or SQS queue)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "lambda-003",
+   "name": "lambda:UpdateFunctionCode",
+   "category": "existing-passrole",
+   "services": [
+    "lambda"
+   ],
+   "required": [
+    "lambda:UpdateFunctionCode"
+   ],
+   "prerequisites": [
+    "A Lambda function must exist with an administrative execution role (e.g., AdministratorAccess)",
+    "The function must be invokable either manually or via automatic triggers"
+   ],
+   "parent": null
+  },
+  {
+   "id": "lambda-004",
+   "name": "lambda:UpdateFunctionCode + lambda:InvokeFunction",
+   "category": "existing-passrole",
+   "services": [
+    "lambda"
+   ],
+   "required": [
+    "lambda:UpdateFunctionCode",
+    "lambda:InvokeFunction"
+   ],
+   "prerequisites": [
+    "A Lambda function must exist with an administrative execution role (e.g., AdministratorAccess)"
+   ],
+   "parent": "lambda-003"
+  },
+  {
+   "id": "lambda-005",
+   "name": "lambda:UpdateFunctionCode + lambda:AddPermission",
+   "category": "existing-passrole",
+   "services": [
+    "lambda"
+   ],
+   "required": [
+    "lambda:UpdateFunctionCode",
+    "lambda:AddPermission"
+   ],
+   "prerequisites": [
+    "A Lambda function must exist with an administrative execution role (e.g., AdministratorAccess)"
+   ],
+   "parent": "lambda-003"
+  },
+  {
+   "id": "lambda-006",
+   "name": "iam:PassRole + lambda:CreateFunction + lambda:AddPermission",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "lambda"
+   ],
+   "required": [
+    "iam:PassRole",
+    "lambda:CreateFunction",
+    "lambda:AddPermission"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts lambda.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "omics-001",
+   "name": "iam:PassRole + omics:CreateWorkflow + omics:StartRun",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "omics",
+    "s3"
+   ],
+   "required": [
+    "iam:PassRole",
+    "omics:CreateWorkflow",
+    "omics:StartRun",
+    "s3:GetObject"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts omics.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "An attacker-controlled S3 bucket must be accessible from the HealthOmics task execution environment (the execution role must have s3:PutObject on the bucket)",
+    "A private ECR repository must contain a container image suitable for running AWS CLI commands (HealthOmics requires private ECR images, not public Docker Hub images)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "sagemaker-001",
+   "name": "iam:PassRole + sagemaker:CreateNotebookInstance",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "sagemaker"
+   ],
+   "required": [
+    "iam:PassRole",
+    "sagemaker:CreateNotebookInstance"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts sagemaker.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "sagemaker-002",
+   "name": "iam:PassRole + sagemaker:CreateTrainingJob",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "sagemaker"
+   ],
+   "required": [
+    "iam:PassRole",
+    "sagemaker:CreateTrainingJob"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts sagemaker.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)",
+    "An S3 bucket must be accessible to store training data and output"
+   ],
+   "parent": null
+  },
+  {
+   "id": "sagemaker-003",
+   "name": "iam:PassRole + sagemaker:CreateProcessingJob",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "sagemaker"
+   ],
+   "required": [
+    "iam:PassRole",
+    "sagemaker:CreateProcessingJob"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts sagemaker.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess)",
+    "An S3 bucket must be accessible to store input/output data"
+   ],
+   "parent": null
+  },
+  {
+   "id": "sagemaker-004",
+   "name": "sagemaker:CreatePresignedNotebookInstanceUrl",
+   "category": "existing-passrole",
+   "services": [
+    "sagemaker"
+   ],
+   "required": [
+    "sagemaker:CreatePresignedNotebookInstanceUrl"
+   ],
+   "prerequisites": [
+    "A SageMaker notebook instance must exist with an administrative execution role",
+    "The notebook instance must be in 'InService' status"
+   ],
+   "parent": null
+  },
+  {
+   "id": "sagemaker-005",
+   "name": "sagemaker:CreateNotebookInstanceLifecycleConfig + sagemaker:StopNotebookInstance + sagemaker:UpdateNotebookInstance + sagemaker:StartNotebookInstance",
+   "category": "existing-passrole",
+   "services": [
+    "sagemaker",
+    "iam"
+   ],
+   "required": [
+    "sagemaker:CreateNotebookInstanceLifecycleConfig",
+    "sagemaker:StopNotebookInstance",
+    "sagemaker:UpdateNotebookInstance",
+    "sagemaker:StartNotebookInstance"
+   ],
+   "prerequisites": [
+    "A SageMaker notebook instance must exist in the account",
+    "The notebook must have an execution role with administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "scheduler-001",
+   "name": "iam:PassRole + scheduler:CreateSchedule",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "scheduler"
+   ],
+   "required": [
+    "iam:PassRole",
+    "scheduler:CreateSchedule"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts scheduler.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)",
+    "The role must have the correct trust policy condition: sts:SourceAccount or the caller account must match"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ssm-001",
+   "name": "ssm:StartSession",
+   "category": "existing-passrole",
+   "services": [
+    "ssm",
+    "ec2"
+   ],
+   "required": [
+    "ssm:StartSession"
+   ],
+   "prerequisites": [
+    "EC2 instance must exist and be running",
+    "EC2 instance must have SSM agent installed and running",
+    "EC2 instance must have an instance profile attached to an IAM role",
+    "IAM role must have AmazonSSMManagedInstanceCore policy or equivalent",
+    "Target EC2 instance must have a role with administrative permissions attached"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ssm-002",
+   "name": "ssm:SendCommand",
+   "category": "existing-passrole",
+   "services": [
+    "ssm",
+    "ec2"
+   ],
+   "required": [
+    "ssm:SendCommand"
+   ],
+   "prerequisites": [
+    "EC2 instance must exist and be running",
+    "EC2 instance must have SSM agent installed",
+    "EC2 instance must have an instance profile attached to an IAM role",
+    "IAM role must have AmazonSSMManagedInstanceCore policy or equivalent",
+    "Target EC2 instance must have a role with administrative permissions attached"
+   ],
+   "parent": null
+  },
+  {
+   "id": "ssm-003",
+   "name": "iam:PassRole + ssm:CreateDocument + ssm:StartAutomationExecution",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "ssm"
+   ],
+   "required": [
+    "iam:PassRole",
+    "ssm:CreateDocument",
+    "ssm:StartAutomationExecution"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts ssm.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "stepfunctions-001",
+   "name": "iam:PassRole + states:CreateStateMachine + states:StartExecution",
+   "category": "new-passrole",
+   "services": [
+    "iam",
+    "stepfunctions"
+   ],
+   "required": [
+    "iam:PassRole",
+    "states:CreateStateMachine",
+    "states:StartExecution"
+   ],
+   "prerequisites": [
+    "A role must exist that trusts states.amazonaws.com to assume it",
+    "The role must have administrative permissions (e.g., AdministratorAccess or an equivalent custom policy)"
+   ],
+   "parent": null
+  },
+  {
+   "id": "stepfunctions-002",
+   "name": "states:UpdateStateMachine + states:StartExecution",
+   "category": "existing-passrole",
+   "services": [
+    "iam",
+    "stepfunctions"
+   ],
+   "required": [
+    "states:UpdateStateMachine",
+    "states:StartExecution"
+   ],
+   "prerequisites": [
+    "An existing Step Functions state machine must already have an admin IAM role attached as its execution role"
+   ],
+   "parent": null
+  },
+  {
+   "id": "sts-001",
+   "name": "sts:AssumeRole",
+   "category": "principal-access",
+   "services": [
+    "sts"
+   ],
+   "required": [
+    "sts:AssumeRole"
+   ],
+   "prerequisites": [
+    "A role must exist with administrative permissions (e.g., AdministratorAccess)",
+    "The role's trust policy must allow the attacker's principal (user/role) to assume it",
+    "If the role trusts the account root, e.g., `arn:aws:iam::012345678901:root`, any principal with `sts:AssumeRole` permission on the target role can assume it",
+    "If the role trusts the starting principal explicitly, e.g, `arn:aws:iam::012345678901:user/startUser`, and that principal is in the same account as the target role, that principal does not need `sts:AssumeRole` permission. They just can assume the  role without any permissions.t as the target role, that principal does not need `sts:AssumeRole` permission. They just can assume the  role without any permissions."
+   ],
+   "parent": null
+  }
+ ]
+}

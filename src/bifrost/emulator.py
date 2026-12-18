@@ -80,6 +80,7 @@ class Yggdrasil:
         _wait_for(self.moto_port)
         self._bootstrap()
         self._service_stand_in("ec2.amazonaws.com")
+        self._service_stand_in("bedrock-agentcore.amazonaws.com")
         self.home.trail_file.unlink(missing_ok=True)
         self.ratatoskr = Ratatoskr(self.moto_port, self.home.trail_file, self._lookup_key).start()
         return self
@@ -113,6 +114,13 @@ class Yggdrasil:
         c = sts.assume_role(RoleArn=role_arn, RoleSessionName=instance_id, DurationSeconds=3600)["Credentials"]
         return realm.Actor(role_arn.rsplit("/", 1)[-1], c["AccessKeyId"], c["SecretAccessKey"], realm.IP_APP,
                            realm.UA_APP, c["SessionToken"])
+
+    def agent_credentials(self, role_arn: str, session: str = "support-agent-runtime") -> realm.Actor:
+        """What an AI agent's runtime (Bedrock AgentCore, in VPC mode) signs its tool calls with."""
+        sts = realm.client("sts", self.services["bedrock-agentcore.amazonaws.com"], self.endpoint)
+        c = sts.assume_role(RoleArn=role_arn, RoleSessionName=session, DurationSeconds=3600)["Credentials"]
+        return realm.Actor(role_arn.rsplit("/", 1)[-1], c["AccessKeyId"], c["SecretAccessKey"], realm.IP_AGENT,
+                           realm.UA_AGENT, c["SessionToken"])
 
     def _remove_default_vpc(self) -> None:
         """Landing-zone baseline: no default VPC (it comes with open defaults)."""

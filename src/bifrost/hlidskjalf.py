@@ -447,6 +447,47 @@ def _least_privilege(rows: list[dict]) -> str:
               "the app needs (R2) are a network problem, which SCP 06 solves.</p>")
 
 
+def _einherjar(result: dict | None) -> str:
+    """Frigg against pathfinding.cloud: the whole catalogue, and twins that must not be flagged."""
+    if not result:
+        return ""
+    import json
+    from importlib import resources as pkg
+
+    s = result["summary"]
+    try:
+        base = json.loads((pkg.files("bifrost") / "data" / "einherjar-baseline-v5.json").read_text(encoding="utf-8"))
+        before = {c: v["found"] for c, v in base["by_category"].items()}
+        base_found = base["summary"]["found"]
+    except (FileNotFoundError, KeyError, ValueError):
+        before, base_found = {}, None
+    names = {"self-escalation": "Writes itself more access", "principal-access": "Takes over another user or role",
+             "new-passrole": "Passes a role to a service that runs its code", "existing-passrole": "Hijacks a workload already running as a role"}
+    cats = "".join(f"<tr><td>{escape(names.get(c, c))}<br><span class='dim mono'>{escape(c)}</span></td>"
+                   f"<td class='num'>{before.get(c, '—')}/{v['paths']}</td><td class='num'><b>{v['found']}/{v['paths']}</b></td></tr>"
+                   for c, v in sorted(result["by_category"].items(), key=lambda kv: -kv[1]["paths"]))
+    rows = []
+    for r in result["paths"]:
+        bad = [n for n in r["negatives"] if n["flagged"]]
+        state = ("<span class='okc'>✔</span> found" if r["status"] == "found" else f"<span class='badc'>✘</span> {escape(r['status'])}")
+        rows.append(f"<tr><td class='mono'>{escape(r['id'])}</td><td><code>{escape(r['name'])}</code></td>"
+                    f"<td style='white-space:nowrap'>{state}</td><td class='num'>{len(r['negatives']) - len(bad)}/{len(r['negatives'])}</td></tr>")
+    cat = result["catalogue"]
+    was = f"; Frigg as released in v5.0.0 found {base_found}" if base_found is not None else ""
+    return (_h2("Einherjar", "Einherjar · an outside answer key",
+                f"{s['found']}/{s['paths']} catalogued escalation paths found, {s['false_positives']} false positives",
+                f"Every AWS path in pathfinding.cloud @{escape(cat['commit'][:7])}{was}")
+            + "<table><tr><th>Technique family</th><th>v5.0</th><th>Now</th></tr>" + cats + "</table>"
+            + f"<p class='dim'>Each path is a generated account with exactly the permissions the catalogue lists. "
+              f"{s['found_scoped']}/{s['paths']} are also found when those permissions are scoped the least-privilege way. "
+              f"Each also has negative twins that must <b>not</b> be flagged: a permission removed, the same permission denied "
+              f"by an SCP, PassRole limited to another service, or the role trusting a different one "
+              f"({s['negatives'] - s['false_positives']}/{s['negatives']} clean). The account builder reads the catalogue; "
+              f"Frigg never does. Data: <a href='{escape(cat['source'])}'>pathfinding.cloud</a> (Datadog, Apache-2.0).</p>"
+            + "<details><summary>Every path</summary><table><tr><th>Id</th><th>Permissions</th><th>Frigg</th><th>Twins clean</th></tr>"
+            + "".join(rows) + "</table></details>")
+
+
 def _drill(result: dict | None) -> str:
     """The Gjallarhorn drill: hostile pull requests against the gate itself."""
     if not result:
@@ -464,32 +505,34 @@ def _drill(result: dict | None) -> str:
 
 def scorecard(report: dict) -> str:
     cur, base = report["current"], report["baseline"]
-    cs, bs = cur["summary"], base["summary"]
+    prev = report.get("previous") or base
+    cs, bs, ps = cur["summary"], base["summary"], prev["summary"]
     n = cs["scenarios"]
+    words = {6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten"}
+    count = words.get(n, str(n))
 
-    def kpi(title, now, before, good, hint=""):
-        cls = "good" if good else "bad"
-        return (f'<div class="kpi {cls}"><span class="label">{title}</span><b>{now}</b><small>v3.0 controls: {before}{hint}</small></div>')
+    def kpi(title, key, good, total=None, hint=""):
+        def r(s):
+            return _ratio(s[key], s[total] if total else n) if total != "" else str(s[key])
+        return (f'<div class="kpi {"good" if good else "bad"}"><span class="label">{title}</span><b>{r(cs)}</b>'
+                f'<small>v3.0: {r(bs)} · v5.0: {r(ps)}{hint}</small></div>')
 
     kpis = "".join([
-        kpi("Predicted by Frigg", _ratio(cs["predicted"], n), _ratio(bs["predicted"], n), cs["predicted"] >= bs["predicted"]),
-        kpi("Prevented by Gleipnir", _ratio(cs["prevented"], n), _ratio(bs["prevented"], n), cs["prevented"] == n),
-        kpi("Detected by Muninn", _ratio(cs["detected"], n), _ratio(bs["detected"], n), cs["detected"] == n),
-        kpi("Detected before the objective", _ratio(cs["detected_before_objective"], n), _ratio(bs["detected_before_objective"], n),
-            cs["detected_before_objective"] == n),
-        kpi("Attack steps detected", _ratio(cs["steps_detected"], cs["steps"]), _ratio(bs["steps_detected"], bs["steps"]), True),
-        kpi("Paged in real time", _ratio(cs["paged"], n), _ratio(bs["paged"], n), True),
-        kpi("False-positive alerts", str(cs["false_positives"]), str(bs["false_positives"]), cs["false_positives"] == 0,
-            f" · {cs['alerts']} alerts in all"),
-        kpi("Benign calls broken", _ratio(cs["benign_broken"], cs["benign_events"]), _ratio(bs["benign_broken"], bs["benign_events"]),
-            cs["benign_broken"] == 0),
+        kpi("Predicted by Frigg", "predicted", cs["predicted"] >= ps["predicted"]),
+        kpi("Prevented by Gleipnir", "prevented", cs["prevented"] == n),
+        kpi("Detected by Muninn", "detected", cs["detected"] == n),
+        kpi("Detected before the objective", "detected_before_objective", cs["detected_before_objective"] == n),
+        kpi("Attack steps detected", "steps_detected", True, "steps"),
+        kpi("Paged in real time", "paged", True),
+        kpi("False-positive alerts", "false_positives", cs["false_positives"] == 0, "", f" · {cs['alerts']} alerts now"),
+        kpi("Benign calls broken", "benign_broken", cs["benign_broken"] == 0, "benign_events"),
     ])
 
     def yes(ok: bool, text: str) -> str:
         return f'<span class="{"okc" if ok else "badc"}">{"✔" if ok else "✘"}</span> {escape(text)}'
 
     rows, chains = [], []
-    for b, c in zip(base["scenarios"], cur["scenarios"], strict=True):
+    for b, v5, c in zip(base["scenarios"], prev["scenarios"], cur["scenarios"], strict=True):
         pv = c["predict"]["verdict"]
         def layers(s):
             p = s["predict"]["verdict"]
@@ -499,8 +542,8 @@ def scorecard(report: dict) -> str:
                 (s["detected"], (f"step {s['detected_at']} · {', '.join(s['detected_by'])}" if s["detected"] else "no")
                  + (" · paged" if s["paged"] else "")),
             ]
-        cells = [f"{yes(*now)}<span class='vs'>v3.0: {'✔' if old[0] else '✘'} {escape(old[1])}</span>"
-                 for now, old in zip(layers(c), layers(b), strict=True)]
+        cells = [f"{yes(*now)}<span class='vs'>v3.0 {'✔' if old[0] else '✘'} · v5.0 {'✔' if mid[0] else '✘'}</span>"
+                 for now, mid, old in zip(layers(c), layers(v5), layers(b), strict=True)]
         rows.append(f"<tr><td><b>{c['id']}</b></td><td><b>{escape(c['name'])}</b><br><span class='dim'>foothold "
                     f"<code>{escape(c['foothold'])}</code> → <code>{escape(c['objective'])}</code></span></td>"
                     + "".join(f"<td>{x}</td>" for x in cells) + "</tr>")
@@ -525,23 +568,24 @@ def scorecard(report: dict) -> str:
                     f"<td>{t['detected']} <span class='dim'>(v3.0: {o['detected']})</span></td></tr>")
     fps = "".join(f"<li><code>{escape(a['detection'])}</code> {escape(a['summary'])}</li>" for a in cur["false_positives"])
     least = _least_privilege(report.get("least_privilege") or [])
+    bench = _einherjar(report.get("einherjar"))
     gate = _drill(report.get("drill"))
-    inv, binv = cur["inventory"], base["inventory"]
+    inv, binv, pinv = cur["inventory"], base["inventory"], prev["inventory"]
     return f"""<!DOCTYPE html>
-<html lang="en"><head>{brand.head("Ragnarök · Bifröst control validation", "Six attack scenarios, every control layer scored: predict, prevent, detect, precision.", CSS + SCORE_CSS)}</head><body>
+<html lang="en"><head>{brand.head("Ragnarök · Bifröst control validation", f"{count} attack scenarios, every control layer scored: predict, prevent, detect, precision.", CSS + SCORE_CSS)}</head><body>
 {_top("Ragnarök", [("Raw JSON", "ragnarok.json"), ("Markdown", "ragnarok.md"), ("Source", "https://github.com/danielguillaumont/bifrost")])}
 <main><div class="hero">
 <div class="eyebrow bare"><span class="rune">ᚱ</span>Ragnarök · control validation scorecard</div>
 <h1 style="margin-top:14px">Does any of it actually work?</h1>
-<p class="sub">{n} attack scenarios detonated against a fresh Asgard, between benign traffic: {report['trail_events']} CloudTrail
-records, each labelled attack or benign by its source. Every layer is scored on the same trail twice: with the controls
-that shipped in v3.0 ({binv['detections']} detections, {binv['scps']} SCPs) and with today's ({inv['detections']} detections,
-{inv['scps']} SCPs, {inv['rcps']} RCP).</p>
+<p class="sub">{count} attack scenarios detonated against a fresh Asgard, between benign traffic: {report['trail_events']} CloudTrail
+records, each labelled attack or benign by its source. Every layer is scored on the same trail three times: with the controls
+that shipped in v3.0 ({binv['detections']} detections, {binv['scps']} SCPs), in v5.0 ({pinv['detections']} detections,
+{pinv['scps']} SCPs) and today's ({inv['detections']} detections, {inv['scps']} SCPs, {inv['rcps']} RCP).</p>
 <div class="meta"><span>generated <b>{escape(report['generated'][:19].replace('T', ' '))} UTC</b></span><span><b>{n}</b> scenarios</span>
 <span><b>{report['trail_events']}</b> labelled records</span><span>by <b>bifrost ragnarok</b></span></div></div>
 <div class="kpis">{kpis}</div>
 
-{_h2("Ragnarök", "Scenarios · three layers", "Six attacks, scored layer by layer", "Current controls, with the v3.0 result on the same trail underneath")}
+{_h2("Ragnarök", "Scenarios · three layers", f"{count} attacks, scored layer by layer", "Current controls, with the v3.0 and v5.0 results on the same trail underneath")}
 <table><tr><th></th><th>Scenario</th><th>Predict · Frigg</th><th>Prevent · Gleipnir SCP replay</th><th>Detect · Muninn</th></tr>
 {''.join(rows)}</table>
 
@@ -553,6 +597,7 @@ that shipped in v3.0 ({binv['detections']} detections, {binv['scps']} SCPs) and 
 <table><tr><th>Tactic</th><th>Technique</th><th>Uses</th><th>Blocked</th><th>Detected</th></tr>{''.join(tech)}</table>
 {f'<h2>False positives</h2><ul>{fps}</ul>' if fps else '<p class="note">0 false positives: no alert touched a benign record (pipeline re-applies, the app, the scanner, engineers on the VPN).</p>'}
 
+{bench}
 {least}
 {gate}
 {_h2("Norns", "Method", "How it is scored")}
@@ -561,7 +606,7 @@ has a critical/high path from the scenario's foothold to its objective (“expos
 <b>Prevent</b>: every attack record is replayed through the SCPs; the scenario counts as prevented if a step at or before the objective is denied.
 <b>Detect</b>: Muninn runs over the whole trail; an alert counts for every step whose records it contains.
 <b>Precision</b>: an alert with no attack record is a false positive, and every benign call must still be allowed.
-CI fails if any scenario the v3.0 controls caught stops being caught, or if precision drops.</p>
+CI fails if any scenario the v3.0 or v5.0 controls caught stops being caught, or if precision drops.</p>
 <footer>{brand.mark(18, "foot", label=None)} Bifröst · <code>bifrost ragnarok</code> · <a href="ragnarok.json">raw JSON</a> ·
 <a href="ragnarok.md">Markdown</a></footer>
 </main></body></html>"""

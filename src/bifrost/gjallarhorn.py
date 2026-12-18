@@ -17,6 +17,7 @@ plan runs with a scrubbed environment in a copy of the folder that holds no link
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,6 +64,12 @@ LAWS = {
         id="GJ-07", title="No links in Terraform folders", severity="critical", kinds=(), control="—", csf="Protect",
         why="A symlink named policy.json can point at .git/config; a safe-looking file() call then reads the token.",
         fix="Replace the link with the real file."),
+    "GJ-08": tyr.Law(
+        id="GJ-08", title="Local modules stay inside the repository", severity="critical", kinds=(), control="—",
+        csf="Protect",
+        why="The gate copies every local module a change calls so the plan can find it. A source like "
+            "../../../../home/runner would copy, and hand to terraform, whatever lives there.",
+        fix="Keep shared modules in the repository and call them by a relative path that stays inside it."),
 }
 BLOCKING = {law for law, lw in LAWS.items() if lw.severity == "critical"}
 
@@ -371,6 +378,64 @@ def inspect(root: Path, allowed: tuple[str, ...] = ALLOWED_PROVIDERS, label: str
         "hits": [h.__dict__ for h in hits],
         "blocked": any(h.law in BLOCKING for h in hits),
     }
+
+
+def find_root(folder: Path) -> Path:
+    """The repository a folder belongs to: the nearest parent holding .git (a folder, or a worktree's file).
+    Found by looking, not by running git in an untrusted checkout."""
+    folder = Path(folder).resolve()
+    return next((p for p in (folder, *folder.parents) if (p / ".git").exists()), folder)
+
+
+def _local_calls(folder: Path) -> list[tuple[str, Path, int]]:
+    """(source, file, line) of every module call in this module folder that uses a local path."""
+    out = []
+    for path in sorted([*folder.glob("*.tf"), *folder.glob("*.tf.json")]):
+        if path.is_symlink() or not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if path.name.endswith(".json"):
+            try:
+                doc = json.loads(text)
+            except ValueError:
+                continue
+            mods = doc.get("module") if isinstance(doc, dict) else None
+            for block in mods if isinstance(mods, list) else [mods] if isinstance(mods, dict) else []:
+                for spec in block.values() if isinstance(block, dict) else []:
+                    if isinstance(spec, dict) and isinstance(spec.get("source"), str):
+                        out.append((spec["source"], path, 1))
+        else:
+            for m in _MODULE.finditer(text):
+                src = _SOURCE.search(text[m.end():m.end() + 2000])
+                if src:
+                    out.append((src.group(1), path, _line(text, m.start())))
+    return [o for o in out if o[0].startswith(("./", "../"))]
+
+
+def local_modules(folders: list[Path], root: Path) -> tuple[list[Path], list[Hit]]:
+    """The local modules the folders call, and those modules call, that live outside the folders
+    themselves (the gate copies those too). Each must resolve inside the repository, through no link."""
+    root = Path(root).resolve()
+    covered = [Path(f).resolve() for f in folders]
+    queue, found, hits = list(covered), [], []
+    while queue:
+        here = queue.pop(0)
+        for src, path, line in _local_calls(here):
+            rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.name
+            target = Path(os.path.normpath(here / src))
+            if not target.is_relative_to(root):
+                hits.append(Hit("GJ-08", rel, line, f"module source {src!r} resolves outside the repository"))
+                continue
+            links = [p for p in (target, *target.parents) if p.is_relative_to(root) and p != root and p.is_symlink()]
+            if links:
+                hits.append(Hit("GJ-07", rel, line, f"module source {src!r} goes through a link ({links[-1].name})"))
+                continue
+            if not target.is_dir() or any(target == c or target.is_relative_to(c) for c in covered):
+                continue  # missing (init will say so), or already copied with its caller
+            covered.append(target)
+            found.append(target)
+            queue.append(target)
+    return found, hits
 
 
 def merge(results: list[dict]) -> dict:

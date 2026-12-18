@@ -112,8 +112,20 @@ def cmd_gate(args) -> int:
     labels = [f.relative_to(Path.cwd()).as_posix() if f.is_relative_to(Path.cwd()) else f.name for f in folders]
     title = f"Heimdall · {' + '.join(args.folders)}"
 
-    # 1. Gjallarhorn reads the change before anything runs. A blocking finding means nothing is planned.
-    result = gjallarhorn.merge([gjallarhorn.inspect(f, allowed, label) for f, label in zip(folders, labels, strict=True)])
+    # 1. Gjallarhorn reads the change before anything runs, local modules it calls included.
+    #    A blocking finding means nothing is planned.
+    root = Path(args.repo_root).resolve() if args.repo_root else gjallarhorn.find_root(folders[0])
+    if not all(f.is_relative_to(root) for f in folders):
+        sys.exit(f"every folder must be inside the repository root {root}")
+    modules, module_hits = gjallarhorn.local_modules(folders, root)
+    mod_labels = [m.relative_to(root).as_posix() for m in modules]
+    result = gjallarhorn.merge(
+        [gjallarhorn.inspect(f, allowed, label) for f, label in zip(folders, labels, strict=True)]
+        + [gjallarhorn.inspect(m, allowed, label, root_module=False) for m, label in zip(modules, mod_labels, strict=True)]
+        + [{"files": 0, "allowed_providers": list(allowed), "hits": [h.__dict__ for h in module_hits],
+            "blocked": any(h.law in gjallarhorn.BLOCKING for h in module_hits)}])
+    if modules:
+        say(f"Gjallarhorn: {len(modules)} shared local module(s) called: {', '.join(mod_labels)}")
     say(f"Gjallarhorn: {result['files']} Terraform file(s) read · {len(result['hits'])} finding(s)"
         f"{' · REFUSED to plan' if result['blocked'] else ''}")
     if result["blocked"]:
@@ -129,10 +141,15 @@ def cmd_gate(args) -> int:
         if work.exists():
             shutil.rmtree(work)
         work.mkdir(parents=True)
+        # the repository's layout is kept, so "../modules/x" still resolves from the planned folder
+        plan_dir = work / folders[0].relative_to(root)
+        plan_dir.mkdir(parents=True, exist_ok=True)
         for folder in folders:
-            _copy_module(folder, work)
-        terraform.emulator_overrides(work, y.endpoint)
-        ws = terraform.Workspace(work, home, "gate", y.endpoint, y.odin, allowed)
+            _copy_module(folder, plan_dir)
+        for module in modules:
+            _copy_module(module, work / module.relative_to(root))
+        terraform.emulator_overrides(plan_dir, y.endpoint)
+        ws = terraform.Workspace(plan_dir, home, "gate", y.endpoint, y.odin, allowed)
         ws.init()
         # 2. init downloaded remote modules: they're code too, and get the same reading
         downloaded = home.dir("terraform", ".gate") / "modules"
@@ -142,7 +159,7 @@ def cmd_gate(args) -> int:
             if fetched["blocked"]:
                 say("Gjallarhorn: a downloaded module would run, call out or read outside its folder · REFUSED to plan")
                 return _emit(heimdall.refused(result), args, title)
-        report = heimdall.scan_plan(ws.plan(), list(zip(folders, labels, strict=True)))
+        report = heimdall.scan_plan(ws.plan(), list(zip([*folders, *modules], [*labels, *mod_labels], strict=True)))
     return _emit(heimdall.add_warnings(report, result), args, title)
 
 
@@ -246,13 +263,43 @@ def cmd_rightsize(args) -> int:
     return 0
 
 
+def cmd_init(args) -> int:
+    from . import init
+
+    out = Path(args.out)
+    if out.exists() and not args.force:
+        sys.exit(f"{out} already exists (--force to overwrite)")
+    version = args.version or __version__
+    sha = args.sha or init.release_sha(version)
+    if not sha:
+        sys.exit(f"couldn't look up the commit of release v{version} (offline?): pass --sha <full commit SHA>")
+    try:
+        text = init.workflow(args.paths, sha, version, args.fail_on)
+    except ValueError as exc:
+        sys.exit(str(exc))
+    missing = [p for p in args.paths if not Path(p).is_dir()]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    say(f"wrote {out}: Heimdall on {', '.join(args.paths)}, pinned to {sha[:12]} (v{version})")
+    if missing:
+        say(paint(f"  note: no folder {', '.join(missing)} here yet", "33"))
+    say("  commit it, open a pull request, and the gate comments on it")
+    return 0
+
+
 def cmd_horn(args) -> int:
     allowed = tuple(dict.fromkeys([*gjallarhorn.ALLOWED_PROVIDERS, *(a.lower() for a in args.allow_provider or [])]))
     # pre-commit passes changed files: check each one's folder as a root module (nested folders once)
     roots = sorted({(Path(f) if Path(f).is_dir() else Path(f).parent).resolve() for f in args.folders})
     roots = [r for r in roots if not any(o != r and r.is_relative_to(o) for o in roots)]
     label = lambda r: r.relative_to(Path.cwd()).as_posix() if r.is_relative_to(Path.cwd()) else r.name  # noqa: E731
-    result = gjallarhorn.merge([gjallarhorn.inspect(r, allowed, label(r)) for r in roots])
+    repo = gjallarhorn.find_root(roots[0]) if roots else Path.cwd()
+    modules, module_hits = gjallarhorn.local_modules(roots, repo) if roots else ([], [])
+    result = gjallarhorn.merge(
+        [gjallarhorn.inspect(r, allowed, label(r)) for r in roots]
+        + [gjallarhorn.inspect(m, allowed, label(m), root_module=False) for m in modules]
+        + [{"files": 0, "allowed_providers": list(allowed), "hits": [h.__dict__ for h in module_hits],
+            "blocked": any(h.law in gjallarhorn.BLOCKING for h in module_hits)}])
     say(f"Gjallarhorn: {result['files']} Terraform file(s) · {len(result['hits'])} finding(s)"
         f"{' · would REFUSE to plan' if result['blocked'] else ''}")
     for f in gjallarhorn.findings(result):
@@ -279,6 +326,31 @@ def cmd_drill(args) -> int:
             fh.write(drill.to_markdown(result))
     through = result["ran"] - result["stopped"]
     return 1 if through or (args.require_all and result["skipped"]) else 0
+
+
+def cmd_einherjar(args) -> int:
+    from . import einherjar
+
+    result = einherjar.run()
+    s, cat = result["summary"], result["catalogue"]
+    say(paint(f"Einherjar: Frigg against pathfinding.cloud @{cat['commit'][:7]}", "1"))
+    say(f"  {paint(str(s['found']) + '/' + str(s['paths']), '1')} catalogued escalation paths found "
+        f"({s['found_scoped']} with least-privilege grants) · {s['false_positives']} false positives in {s['negatives']} twins")
+    for name, c in sorted(result["by_category"].items()):
+        say(f"  {name:<18} {c['found']}/{c['paths']}")
+    for r in result["paths"]:
+        bad = [n["what"] for n in r["negatives"] if n["flagged"]]
+        if r["status"] != "found" or bad or args.verbose:
+            mark = paint("found", "32") if r["status"] == "found" else paint(r["status"], "1;31")
+            say(f"  {mark:<14} {r['id']:<20} {r['detail']}" + (paint(f"  twins flagged: {'; '.join(bad)}", "1;31") if bad else ""))
+    if args.out:
+        out = Path(args.out)
+        realm.write_json(out / "einherjar.json", result)
+        (out / "einherjar.md").write_text(einherjar.to_markdown(result), encoding="utf-8")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(einherjar.to_markdown(result))
+    return 1 if s["found"] < args.min_found or s["false_positives"] > args.max_false_positives else 0
 
 
 def cmd_muninn(args) -> int:
@@ -395,6 +467,9 @@ def cmd_ragnarok(args) -> int:
     from . import drill
 
     report["drill"] = drill.run()  # the same scorecard shows the attacks on the gate itself
+    from . import einherjar
+
+    report["einherjar"] = einherjar.run()  # and Frigg against an outside answer key
     files = ragnarok.write(report, Path(args.out) if args.out else home.reports)
     cur, base = report["current"]["summary"], report["baseline"]["summary"]
     n = cur["scenarios"]
@@ -411,6 +486,9 @@ def cmd_ragnarok(args) -> int:
     say(f"  Víðarr: {sum(x['prevented'] for x in lp)}/{len(lp)} attacks stopped by least privilege alone · "
         f"{sum(len(x['legit_broken']) for x in lp)} legitimate calls broken")
     say(f"  Gjallarhorn drill: {report['drill']['stopped']}/{report['drill']['ran']} hostile pull requests stopped")
+    ej = report["einherjar"]["summary"]
+    say(f"  Einherjar: {ej['found']}/{ej['paths']} pathfinding.cloud escalation paths found · "
+        f"{ej['false_positives']} false positives in {ej['negatives']} twins")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(ragnarok.to_markdown(report))
@@ -466,6 +544,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--comment", help="write a pull-request comment (markdown) here")
     g.add_argument("--allow-provider", action="append", metavar="NAMESPACE/NAME",
                    help="also allow this provider (e.g. hashicorp/http); repeatable")
+    g.add_argument("--repo-root", help="where local modules may live (default: the folder's repository)")
     g.set_defaults(fn=cmd_gate)
 
     w = sub.add_parser("why", help="Forseti: explain an allow or a deny, layer by layer, and name the deciding statement")
@@ -499,6 +578,22 @@ def main(argv: list[str] | None = None) -> int:
     hn.add_argument("folders", nargs="+", help="Terraform folders, or changed .tf files (pre-commit)")
     hn.add_argument("--allow-provider", action="append", metavar="NAMESPACE/NAME", help="also allow this provider")
     hn.set_defaults(fn=cmd_horn)
+
+    it = sub.add_parser("init", help="write a GitHub workflow that gates this repository's Terraform with Heimdall")
+    it.add_argument("paths", nargs="*", default=["terraform"], help="Terraform folder(s) to gate (default: terraform)")
+    it.add_argument("--out", default=".github/workflows/heimdall.yml", help="where to write the workflow")
+    it.add_argument("--sha", help="pin to this commit (default: looked up from the release tag)")
+    it.add_argument("--version", help="release to pin (default: this bifrost's version)")
+    it.add_argument("--fail-on", default="high", choices=["critical", "high", "medium", "low"])
+    it.add_argument("--force", action="store_true", help="overwrite an existing workflow")
+    it.set_defaults(fn=cmd_init)
+
+    ej = sub.add_parser("einherjar", help="Frigg scored against pathfinding.cloud's catalogue of AWS escalation paths")
+    ej.add_argument("--out", help="write einherjar.json and einherjar.md here")
+    ej.add_argument("--min-found", type=int, default=0, help="fail below this many paths found (CI)")
+    ej.add_argument("--max-false-positives", type=int, default=0, help="fail above this many flagged twins (CI)")
+    ej.add_argument("-v", "--verbose", action="store_true", help="list every path, not only misses")
+    ej.set_defaults(fn=cmd_einherjar)
 
     d = sub.add_parser("drill", help="Gjallarhorn drill: run hostile pull requests against the gate itself")
     d.add_argument("--out", help="write drill.json and drill.md here")
