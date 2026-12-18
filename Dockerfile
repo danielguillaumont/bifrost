@@ -1,7 +1,7 @@
 # Bifröst in a container: Python + Terraform + the AWS emulator, no AWS account needed.
 #   docker build -t bifrost .
 #   docker run --rm -v "$PWD/runtime:/bifrost/runtime" bifrost saga
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ARG TERRAFORM_VERSION=1.17.3
 
