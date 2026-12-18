@@ -91,7 +91,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false # no token on disk for later steps (or PR code) to read
-      # The same action anyone can use: `uses: danielguillaumont/bifrost@v4.0.0` (see action.yml)
+      # The same action anyone can use: `uses: danielguillaumont/bifrost@v5.0.0` (see action.yml)
       - name: Plan terraform/asgard, gate what this change adds (laws + attack paths), comment on the PR
         uses: ./
         with:

@@ -20,7 +20,7 @@ Out of scope: the deliberately weak `terraform/loki-pr` folder and the planted w
 
 ## Using the Action safely
 
-- Pin it to a full commit SHA, not a tag: `uses: danielguillaumont/bifrost@<sha> # v5.0.0`. Tags can be moved; a SHA can't.
+- Pin it to a full commit SHA, not a tag: `uses: danielguillaumont/bifrost@e4ba4b1d62d1f0d49ba83eb464ec3c01a70798e0 # v5.0.0`. This repository protects its release tags and its releases are immutable, but a SHA is safe even where neither is true.
 - Run it on `pull_request`, never `pull_request_target`, and give the job only `contents: read`, `pull-requests: write` and (for SARIF) `security-events: write`.
 - Leave `scrub-git-credentials` on, and add providers to `allow-providers` only when you trust them as much as you trust the code in your default branch.
 
