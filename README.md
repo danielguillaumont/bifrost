@@ -91,7 +91,7 @@ permissions:
   security-events: write     # SARIF → code scanning
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  - uses: danielguillaumont/bifrost@v4.0.0
+  - uses: danielguillaumont/bifrost@e4ba4b1d62d1f0d49ba83eb464ec3c01a70798e0 # v5.0.0
     with:
       path: terraform/prod     # one or more folders, planned together
       fail-on: high
