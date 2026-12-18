@@ -21,7 +21,7 @@ One command builds a small AWS environment with Terraform, maps every way an ide
 
 **Asgard** is a small AWS account: a VPC, an encrypted S3 bucket of customer records (**Baldr's vault**), CloudTrail, KMS, and an app (**Freyr**) that runs on an EC2 role fenced in by a permissions boundary. **Heimdall** checks every Terraform change before deploy and blocks Loki's pull request, which would open a path from *any GitHub repository* to admin. **Frigg**, who knows every fate, maps the attack paths in the live account and names the one that matters: Höðr's hand-made user can write itself any policy. That evening Höðr pushes his dotfiles to GitHub, `~/.aws/credentials` included. **Loki** scrapes the key and walks exactly the path Frigg predicted: admin, audit log off, backdoor, steal, encrypt for ransom. **Muninn** spots every step. **Thor** locks Loki out and proves it. **Mimir** restores every file and checks its hash. **Gleipnir**, the chain that bound the wolf, replays the real audit trail through seven organization guardrails (SCPs): 45 of 46 attack calls stopped, 0 of 378 legitimate calls broken. A last console change is reverted automatically, and **the Norns** write the postmortem, the compliance report and a tamper-evident evidence pack.
 
-Then **Ragnarök** asks whether any of it actually works beyond the one attack it was built for: six more attack scenarios, each scored on prediction, prevention and detection, with the previous release's controls and the current ones on the same recording.
+Then **Ragnarök** asks whether any of it actually works beyond the one attack it was built for: six more attack scenarios, each scored on prediction, prevention and detection, with the previous release's controls and the current ones on the same recording. **Víðarr** trims every identity an attacker started from down to what it really used, and proves the cut breaks nothing. And because a security gate that plans strangers' Terraform is itself a target, **Gjallarhorn** guards the gate, and a drill of twenty hostile pull requests proves it on every CI run.
 
 > In the myth, Loki can't hurt Baldr himself, so he guides blind Höðr's hand with a mistletoe dart. Here, the "mistletoe" is one over-broad IAM permission (`iam:PutUserPolicy` on `*`) on Höðr's hand-made user.
 
@@ -66,6 +66,18 @@ One attack proves little when the defenses were written for it. `bifrost ragnaro
 
 The first run also found two real bugs before anything shipped: the new IAM-event forwarder (IAM delivers events to EventBridge only in `us-east-1`) would have been broken by the data-residency SCP, and the policy engine let an identity policy alone assume a role whose trust policy didn't name the caller. The `ragnarok` CI job fails if a scenario the v3.0 controls caught stops being caught, on any false positive, or on any broken benign call. [Scorecard from the latest run](https://danielguillaumont.github.io/bifrost/reports/ragnarok.html).
 
+### Least privilege, proved (Víðarr)
+
+Would plain least privilege have been enough? `ragnarok` also hands every foothold to Víðarr, which builds the minimal policy from the benign half of the recording only, replays every legitimate call through Forseti against it, and re-walks Frigg's graph:
+
+| Foothold | Calls used | Unused | Víðarr's answer | Legit calls broken | Attack paths | Stops the attack |
+|---|---:|---:|---|---:|---:|---|
+| R1 `legacy-reporting` | 14 | 3/4 | `iam:ListUserPolicies` on itself | 0 | 1 → 0 | ✔ |
+| R2 `freyr-app` | 44 | 3/5 | `s3:GetObject`, `s3:PutObject` on `app/customers/*` | 0 | 0 → 0 | ✘ |
+| R3–R6 (four identities) | 0 | all | disable it | 0 | 8 → 0 | ✔ |
+
+Five of six attacks fail on the cut alone, with nothing legitimate broken. R2 is the honest exception: stolen instance credentials that use exactly what the app needs are a network problem, which is why SCP 06 exists. `bifrost rightsize <name> --trail … --plan plan.json` does the same for any account.
+
 ![The Ragnarök scorecard](docs/ragnarok.png)
 
 ## Use Heimdall on your own Terraform
@@ -90,6 +102,28 @@ steps:
 
 Inputs reach the scripts only through environment variables (no expression injection), and the comment is skipped for forks and Dependabot, whose tokens are read-only. Your Terraform needs no changes: the gate writes Terraform override files that point every `aws` provider (aliases too) at the emulator and swap the backend for a local one, so an S3 backend or another region just works. Limits: the folder is planned on its own, so modules referenced by a relative path outside it (`../modules/x`) aren't resolved yet, and data sources the emulator doesn't serve fail the plan. Locally: `bifrost gate <folders> --base base.json --comment comment.md`.
 
+### A gate that is safe to point at a stranger's pull request (Gjallarhorn)
+
+`terraform plan` is not read-only. A pull request can add `data "external"` (runs any program), `data "http"` (sends anything to anyone), `file("../.git/config")` (the checkout's token), a look-alike provider, or a module that downloads a payload, and all of it runs **before** anyone approves anything. Most Terraform PR bots plan first and scan second. Heimdall's horn, Gjallarhorn, goes first:
+
+| Layer | What it does |
+|---|---|
+| Static inspection (GJ-01 to GJ-07) | Reads every `.tf` and `.tf.json` file, comments and all, and **refuses to plan** on a non-allow-listed provider, a file read outside the module, a traffic redirect or credentials file, an override file or a symlink |
+| Provider lock | A Terraform CLI config that can only install `hashicorp/aws`, `random`, `null`, `tls` and `time` (`allow-providers` to add more) |
+| Modules re-checked | Downloaded modules are inspected after `init`, before `plan` |
+| Empty pockets | Plan runs with an allow-listed environment, a sandbox home, empty AWS config files, no instance metadata, and the checkout's token removed from `.git/config` |
+| Honest comment | Every value is escaped (no forged verdicts, links or mentions) and scrubbed of secrets with no opt-out; the sticky comment is only edited when the bot wrote it |
+
+`bifrost drill` throws 20 hostile pull requests at the gate (code execution, exfiltration, token theft, typosquatted providers, poisoned modules, forged verdicts, secret echo) and CI fails unless all 20 are stopped by a named layer. The same check runs without Terraform as a [pre-commit](https://pre-commit.com) hook:
+
+```yaml
+- repo: https://github.com/danielguillaumont/bifrost
+  rev: v5.0.0
+  hooks: [{ id: bifrost-gjallarhorn }, { id: bifrost-leaks }]
+```
+
+Pin the Action to a commit SHA in production: tags can be moved, as `trivy-action` and `tj-actions/changed-files` users learned. See [SECURITY.md](SECURITY.md).
+
 ## What makes it more than a demo
 
 - **A real IAM policy engine** ([`forseti.py`](src/bifrost/forseti.py)): AWS's evaluation logic (explicit deny, SCPs, resource policies, permissions boundaries, session policies), condition operators with `IfExists`/`ForAllValues`/`ForAnyValue`/`Null`, policy variables, `NotAction`/`NotResource`/`NotPrincipal`. Frigg and Gleipnir are both built on it, and it has its own tests.
@@ -98,6 +132,9 @@ Inputs reach the scripts only through environment variables (no expression injec
 - **Permission-boundary delegation** ([`iam.tf`](terraform/asgard/iam.tf)): the GitHub OIDC deploy role can create workload roles **only** with the boundary attached, can't touch its own role or the boundary, and can only pass roles to EC2. Frigg proves the pipeline has no path to admin.
 - **Measured, not asserted** ([`ragnarok.py`](src/bifrost/ragnarok.py)): attack emulation with ground-truth labels, so every control has a prevention rate, a detection rate, a time-to-detect in steps, and a false-positive count, compared release over release in CI.
 - **A data perimeter** ([`terraform/gleipnir`](terraform/gleipnir), [`network.tf`](terraform/asgard/network.tf)): instance credentials only work through their own VPC's endpoint (`aws:ec2InstanceSourceVPC`), resource policies change only through the pipeline, and a resource control policy keeps the vault's data inside the organization even if a bucket policy is rewritten.
+- **A gate that defends itself** ([`gjallarhorn.py`](src/bifrost/gjallarhorn.py), [`drill.py`](src/bifrost/drill.py)): poisoned-pipeline attacks stopped before `terraform plan`, proved by 20 hostile pull requests on every CI run.
+- **Least privilege with a proof** ([`vidarr.py`](src/bifrost/vidarr.py)): the minimal policy from real CloudTrail use, replayed so it breaks nothing, with the attack paths it closes.
+- **Explain any decision** (`bifrost why`): the full evaluation, layer by layer (RCPs, SCPs, resource policy, boundary, session, identity), and the one statement that decided it, from a plan, policy files or a CloudTrail record.
 - **Compliance as code with evidence** ([`compliance.py`](src/bifrost/compliance.py)): 19 CIS AWS Foundations v3.0.0 and 18 NIST SP 800-53 Rev. 5 controls, each tied to the rule, detection, guardrail or check that proves it; every report hashed into a manifest that `bifrost verify-evidence` re-checks.
 
 ## Run it
@@ -127,12 +164,16 @@ docker run --rm -v "$PWD/runtime:/bifrost/runtime" bifrost saga
 | `bifrost gate --plan plan.json` | Heimdall on a real `terraform show -json` plan |
 | `bifrost paths --plan plan.json` / `--live` | Frigg's attack paths in a plan or a **real** account (`--with-guardrails` to apply the SCPs) |
 | `bifrost guardrails cloudtrail/*.json.gz` | Gleipnir: replay a **real** CloudTrail export through the SCPs before rolling them out |
+| `bifrost why s3:GetObject <arn> --principal <name> --plan plan.json --guardrails` | Forseti: why is this allowed or denied, layer by layer (`--event record.json` explains a CloudTrail record) |
+| `bifrost rightsize <name> --trail cloudtrail/*.json.gz --plan plan.json` | Víðarr: the minimal policy, proved against the identity's real calls (`--live` for a real account) |
+| `bifrost gjallarhorn terraform/` | The gate's pre-plan check alone, no Terraform needed (also a pre-commit hook) |
+| `bifrost drill --require-all` | Throw 20 hostile pull requests at the gate; fails if any gets through |
 | `bifrost leaks . --sarif leaks.sarif` | Secret scan of a folder |
-| `bifrost muninn cloudtrail/*.json.gz` | Muninn on a **real** CloudTrail export |
+| `bifrost muninn cloudtrail/*.json.gz --ocsf findings.json` | Muninn on a **real** CloudTrail export; alerts as OCSF Detection Findings for Security Lake or a SIEM |
 | `bifrost huginn --live` | Huginn on a **real** AWS account (read-only calls, your credentials) |
 | `bifrost verify-evidence` | Re-hash the last run's evidence pack |
 | `bifrost laws` | List every rule, detection, guardrail and scenario |
-| `pytest` | 76 tests, including the full saga |
+| `pytest` | 118 tests, including the full saga |
 
 ## What's real and what's simulated
 
@@ -162,9 +203,12 @@ src/bifrost/
   tyr.py               Tyr's laws: 19 rules, each mapped to Security Hub / CIS + NIST CSF
   model.py             one resource model fed by Terraform plans, Terraform state, or the live AWS API
   heimdall.py          the gate: laws + attack paths on the plan → SARIF + Markdown
+  gjallarhorn.py       the gate's own guard: refuses Terraform that would run code or read files during plan
+  drill.py             20 hostile pull requests against the gate
+  vidarr.py            least privilege from real use, proved by replay
   huginn.py            posture scan of the live account + drift against Terraform state
   loki.py              the attack, step by step (MITRE ATT&CK)
-  muninn.py            15 detections over CloudTrail records + incident correlation
+  muninn.py            15 detections over CloudTrail records + incident correlation + OCSF export
   ragnarok.py          attack scenarios + the predict / prevent / detect scorecard
   thor.py              the response playbook + auto-remediation
   mimir.py             restore from S3 versions with hash verification
@@ -178,8 +222,10 @@ scripts/               fixture refresh, brand images (banners, social card)
 tests/                 unit tests on real plan JSON + the end-to-end saga
 .github/workflows/     CI (lint, pip-audit, secrets, tests, gate, image scan, SBOM, provenance), CodeQL, Scorecard, website
 docs/DESIGN.md         the design decisions and trade-offs
-docs/THREAT_MODEL.md   STRIDE threat model of Asgard and of the pipeline itself
+docs/THREAT_MODEL.md   STRIDE threat model of Asgard, the pipeline, the gate under attack and the repo
 docs/BRAND.md          the brand and design system: logo, color, type, runes, rules
+SECURITY.md            how to report a vulnerability, and how to use the Action safely
+.pre-commit-hooks.yaml Gjallarhorn and the secret scan as pre-commit hooks
 ```
 
 ## Skills it shows
@@ -192,10 +238,13 @@ docs/BRAND.md          the brand and design system: logo, color, type, runes, ru
 | Data perimeter: SCPs, RCPs, VPC endpoints, instance-credential controls | `terraform/gleipnir/`, `network.tf` |
 | Adversary emulation, purple teaming, detection coverage and precision metrics | `ragnarok.py`, the `ragnarok` CI job |
 | Developer-facing security tooling (a reusable Action, PR feedback on only the new risk) | `action.yml`, `heimdall.diff` |
+| CI/CD security: poisoned pipeline execution, token theft, tag hijacking, comment spoofing | `gjallarhorn.py`, `drill.py`, `SECURITY.md`, zizmor in CI |
+| Least privilege and unused-access removal, with evidence | `vidarr.py`, `bifrost rightsize` |
+| Explaining access decisions to engineers | `forseti.explain`, `bifrost why` |
 | Infrastructure as code (Terraform), drift detection | `terraform/`, Acts 2 and 10 |
 | Policy as code, shift-left security in CI/CD | `tyr.py`, `heimdall.py`, the `heimdall` CI job → GitHub code scanning |
 | Posture management and compliance (CIS v3.0.0, NIST 800-53, Security Hub, NIST CSF) | `tyr.py`, `compliance.py`, `compliance.md` |
-| Logging, detection engineering, MITRE ATT&CK, real-time alerting | `ratatoskr.py`, `muninn.py`, `detection.tf` |
+| Logging, detection engineering, MITRE ATT&CK, real-time alerting, OCSF | `ratatoskr.py`, `muninn.py`, `detection.tf` |
 | Incident response, auto-remediation, blameless postmortems | `thor.py`, `postmortem.md` |
 | Secrets management and leak detection | `leaks.py`, the `hygiene` CI job |
 | Backup and disaster recovery, RPO / RTO, encryption | `mimir.py`, S3 versioning, KMS |

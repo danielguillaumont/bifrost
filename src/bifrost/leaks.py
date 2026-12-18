@@ -49,6 +49,10 @@ RULES = [
          re.compile(r"(?i)aws_?secret_?access_?key\s*[=:]\s*[\"']?([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"), 1, 3.5),
     Rule("LEAK-GH-01", "GitHub token", "critical",
          re.compile(r"\b((?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})\b"), 1),
+    Rule("LEAK-AUTH-01", "HTTP authorization header", "critical",
+         re.compile(r"(?i)\bauthorization:\s*(?:basic|bearer|token)\s+([A-Za-z0-9+/=._~-]{20,})"), 1),
+    Rule("LEAK-JWT-01", "JSON web token", "high",
+         re.compile(r"\b(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})"), 1),
     Rule("LEAK-KEY-01", "Private key", "critical",
          re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY( BLOCK)?-----")),
     Rule("LEAK-SLACK-01", "Slack token", "high", re.compile(r"\b(xox[baprs]-[A-Za-z0-9-]{10,72})\b"), 1),
@@ -104,6 +108,30 @@ def scan_text(text: str, file: str = "<text>") -> list[Leak]:
                 taken.append((start, end))
                 found.append(Leak(rule.id, rule.title, rule.severity, file, n, redact(secret), round(h, 2)))
     return found
+
+
+def scrub(text: str) -> tuple[str, int]:
+    """Redact every secret in text that is about to leave the runner (a PR comment, SARIF, a log line).
+
+    Unlike scan_text, nothing opts out here: the text can be attacker-controlled, so an allow-comment
+    or the word EXAMPLE must not switch the filter off."""
+    out, n = [], 0
+    for line in text.split("\n"):
+        spans: list[tuple[int, int, str]] = []
+        for rule in RULES:
+            for m in rule.pattern.finditer(line):
+                start, end = m.span(rule.group)
+                if any(start < b and a < end for a, b, _ in spans) or m.group(rule.group) in DOC_EXAMPLES:
+                    continue
+                if entropy(m.group(rule.group)) < rule.min_entropy:
+                    continue
+                spans.append((start, end, rule.id))
+        for start, end, rule_id in sorted(spans, reverse=True):
+            # nothing of the value leaves, not even the short prefix the local scan results show
+            line = line[:start] + f"[REDACTED:{rule_id}]" + line[end:]
+        n += len(spans)
+        out.append(line)
+    return "\n".join(out), n
 
 
 def secrets_in(text: str) -> list[str]:

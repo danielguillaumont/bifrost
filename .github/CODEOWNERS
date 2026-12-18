@@ -1,0 +1,9 @@
+# The gate, the Action, the workflows and the guardrails decide what is allowed to reach AWS:
+# changes to them need the owner's review.
+*                         @danielguillaumont
+/action.yml               @danielguillaumont
+/.github/                 @danielguillaumont
+/src/bifrost/gjallarhorn.py @danielguillaumont
+/src/bifrost/heimdall.py  @danielguillaumont
+/src/bifrost/forseti.py   @danielguillaumont
+/terraform/gleipnir/      @danielguillaumont

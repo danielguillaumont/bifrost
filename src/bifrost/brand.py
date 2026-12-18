@@ -16,7 +16,7 @@ from urllib.parse import quote
 RUNES = {
     "Bifröst": "ᛒ", "Heimdall": "ᚺ", "Tyr": "ᛏ", "Frigg": "ᚠ", "Gleipnir": "ᚷ", "Forseti": "ᛞ",
     "Huginn": "ᚢ", "Muninn": "ᛗ", "Thor": "ᚦ", "Mimir": "ᛇ", "Ratatoskr": "ᛉ", "Norns": "ᚾ",
-    "Ragnarök": "ᚱ", "Loki": "ᛚ", "Freyr": "ᛜ", "Odin": "ᛟ",
+    "Ragnarök": "ᚱ", "Loki": "ᛚ", "Freyr": "ᛜ", "Odin": "ᛟ", "Gjallarhorn": "ᚸ", "Víðarr": "ᚹ",
 }
 SPECTRUM = ("#5ee6c8", "#7aa2ff", "#c792ff", "#ff7ab6", "#ffb454")
 

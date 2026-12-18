@@ -30,6 +30,16 @@ inputs:
   github-token:
     description: Token used to post the comment (needs pull-requests write).
     default: ${{ github.token }}
+  allow-providers:
+    description: >-
+      Extra Terraform providers the change may use, space-separated (e.g. "hashicorp/http"). Gjallarhorn refuses
+      anything else before planning, because a provider is code that runs during terraform plan.
+    default: ""
+  scrub-git-credentials:
+    description: >-
+      Remove a token actions/checkout left in .git/config before planning the pull request's code, so nothing in
+      it can read the token. Set "false" if a later step in this job needs to push.
+    default: "true"
 
 outputs:
   passed:
@@ -71,17 +81,41 @@ runs:
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         TF_PATHS: ${{ inputs.path }}
+        ALLOW_PROVIDERS: ${{ inputs.allow-providers }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        SERVER: ${{ github.server_url }}
       run: |
         base_dir="$RUNNER_TEMP/heimdall-base"
-        git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        if git config --local --get-regexp '^http\..*\.extraheader$' > /dev/null; then
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        else
+          # persist-credentials: false (recommended): hand the token to this one fetch, in memory only
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$SERVER/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        fi
         git worktree add --detach "$base_dir" "$BASE_SHA"
         folders=()
         for p in $TF_PATHS; do [ -d "$base_dir/$p" ] && folders+=("$base_dir/$p"); done
         if [ ${#folders[@]} -gt 0 ]; then
-          bifrost --home "$RUNNER_TEMP/heimdall-home-base" gate "${folders[@]}" --json "$RUNNER_TEMP/heimdall-base.json" > /dev/null || true
+          allow=(); for p in $ALLOW_PROVIDERS; do allow+=(--allow-provider "$p"); done
+          bifrost --home "$RUNNER_TEMP/heimdall-home-base" gate "${folders[@]}" "${allow[@]}" --json "$RUNNER_TEMP/heimdall-base.json" > /dev/null || true
         fi
         git worktree remove --force "$base_dir"
         [ -f "$RUNNER_TEMP/heimdall-base.json" ] && echo "report=$RUNNER_TEMP/heimdall-base.json" >> "$GITHUB_OUTPUT" || true
+
+    - name: Take the checkout's token out of reach
+      # The pull request's Terraform is about to be read by terraform plan. Gjallarhorn refuses file reads
+      # outside the module, and this removes the prize anyway: no token on disk for any read to find.
+      if: inputs.scrub-git-credentials == 'true'
+      shell: bash
+      run: |
+        keys=$(git config --local --name-only --get-regexp '^http\..*\.extraheader$' || true)
+        for k in $keys; do git config --local --unset-all "$k"; done
+        if [ -n "$keys" ]; then
+          echo "::notice title=Heimdall::Removed the token actions/checkout stored in .git/config. Set persist-credentials: false on the checkout to never store it."
+        fi
 
     - name: Gate this change
       id: head
@@ -91,10 +125,12 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
         SARIF: ${{ inputs.sarif }}
         BASE_REPORT: ${{ steps.base.outputs.report }}
+        ALLOW_PROVIDERS: ${{ inputs.allow-providers }}
       run: |
         args=(--json "$RUNNER_TEMP/heimdall-head.json" --comment "$RUNNER_TEMP/heimdall-comment.md" --fail-on "$FAIL_ON")
         [ -n "$SARIF" ] && args+=(--sarif "$SARIF")
         [ -n "$BASE_REPORT" ] && args+=(--base "$BASE_REPORT")
+        for p in $ALLOW_PROVIDERS; do args+=(--allow-provider "$p"); done
         set +e
         # shellcheck disable=SC2086 # TF_PATHS is a space-separated list of folders
         bifrost --home "$RUNNER_TEMP/heimdall-home" gate $TF_PATHS "${args[@]}"
@@ -122,8 +158,11 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         body="$RUNNER_TEMP/heimdall-comment.md"
+        # Only ever edit a comment this token wrote: anyone can post a comment that starts with the marker.
+        ME=$(gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login 2>/dev/null || true)
+        export ME="${ME:-github-actions[bot]}"
         id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-             --jq '.[] | select(.body | startswith("<!-- bifrost-heimdall -->")) | .id' | tail -n 1)
+             --jq '.[] | select(.user.login == env.ME and (.body | startswith("<!-- bifrost-heimdall -->"))) | .id' | tail -n 1)
         if [ -n "$id" ]; then
           gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null
         else

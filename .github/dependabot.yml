@@ -4,15 +4,23 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # let a hijacked release be caught before it reaches us
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # let a hijacked release be caught before it reaches us
   - package-ecosystem: terraform
     directories: [/terraform/asgard, /terraform/gleipnir]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # let a hijacked release be caught before it reaches us
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # let a hijacked release be caught before it reaches us

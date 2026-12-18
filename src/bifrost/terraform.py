@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import realm
+from . import gjallarhorn, leaks, realm
 
 
 def available() -> bool:
@@ -22,8 +21,30 @@ def available() -> bool:
 EMULATED = ("acm", "apigateway", "autoscaling", "cloudformation", "cloudtrail", "cloudwatch", "dynamodb", "ec2", "ecr",
             "ecs", "eks", "elb", "elbv2", "events", "firehose", "iam", "kinesis", "kms", "lambda", "logs", "organizations",
             "rds", "route53", "s3", "secretsmanager", "sns", "sqs", "ssm", "sts")
-_PROVIDER = re.compile(r'^\s*provider\s+"aws"\s*\{(.*?)^\s*\}', re.S | re.M)
-_ALIAS = re.compile(r'^\s*alias\s*=\s*"([^"]+)"', re.M)
+# Variables a Terraform run may inherit. Everything else (tokens, cloud credentials, CI secrets) stays out
+# of reach of the code being planned: file("/proc/self/environ") finds nothing worth stealing.
+SAFE_ENV = {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
+            "LC_CTYPE", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+            "TF_PLUGIN_CACHE_DIR", "TF_LOG", "TF_LOG_PATH", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"}
+
+
+def sandbox_env(home: Path, cli_config: Path) -> dict:
+    """A clean environment: allow-listed variables only, an empty home, no AWS profiles, no instance metadata."""
+    home.mkdir(parents=True, exist_ok=True)
+    for name in ("aws-config", "aws-credentials"):
+        (home / name).write_text("", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k.upper() in SAFE_ENV}
+    for k in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+        env[k] = str(home)
+    env.update({
+        "TF_CLI_CONFIG_FILE": str(cli_config),
+        "AWS_CONFIG_FILE": str(home / "aws-config"),
+        "AWS_SHARED_CREDENTIALS_FILE": str(home / "aws-credentials"),
+        "AWS_EC2_METADATA_DISABLED": "true",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    })
+    return env
 
 
 def emulator_overrides(folder: Path, endpoint: str) -> Path:
@@ -35,11 +56,9 @@ def emulator_overrides(folder: Path, endpoint: str) -> Path:
     here with no cloud credentials."""
     aliases: list[str | None] = []
     for tf in sorted(folder.glob("*.tf")):
-        if tf.name.endswith("_override.tf"):
+        if gjallarhorn.is_override(tf.name):
             continue
-        for body in _PROVIDER.findall(tf.read_text(encoding="utf-8", errors="replace")):
-            m = _ALIAS.search(body)
-            aliases.append(m.group(1) if m else None)
+        aliases += gjallarhorn.aws_providers(tf.read_text(encoding="utf-8", errors="replace"))
     endpoints = "\n".join(f'    {svc} = "{endpoint}"' for svc in EMULATED)
     blocks = ['terraform {\n  backend "local" {}\n}']
     for alias in aliases or [None]:
@@ -68,6 +87,7 @@ class Workspace:
     name: str
     endpoint: str
     admin: realm.Actor
+    allowed_providers: tuple[str, ...] = gjallarhorn.ALLOWED_PROVIDERS
 
     @property
     def state_file(self) -> Path:
@@ -78,7 +98,9 @@ class Workspace:
         return self.home.dir("terraform") / f"{self.name}.tfplan"
 
     def _env(self) -> dict:
-        env = dict(os.environ)
+        cli_config = self.home.dir("terraform") / f"{self.name}.tfrc"
+        cli_config.write_text(gjallarhorn.cli_config(self.allowed_providers), encoding="utf-8")
+        env = sandbox_env(self.home.dir("terraform", "sandbox", self.name), cli_config)
         env.update({
             "AWS_ACCESS_KEY_ID": self.admin.access_key,
             "AWS_SECRET_ACCESS_KEY": self.admin.secret_key,
@@ -91,6 +113,7 @@ class Workspace:
         })
         # Reuse a provider cache if one is set (the container bakes one in).
         env.setdefault("TF_PLUGIN_CACHE_DIR", str(self.home.dir("terraform", "plugin-cache")))
+        os.makedirs(env["TF_PLUGIN_CACHE_DIR"], exist_ok=True)
         return env
 
     def run(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -99,7 +122,9 @@ class Workspace:
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         if check and proc.returncode not in (0,):
-            raise RuntimeError(f"terraform {' '.join(args)} failed:\n{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}")
+            # Terraform errors quote values; whatever they quote must not leave the runner as a secret
+            out, _ = leaks.scrub(f"{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}")
+            raise RuntimeError(f"terraform {' '.join(args)} failed:\n{out}")
         return proc
 
     def init(self) -> None:

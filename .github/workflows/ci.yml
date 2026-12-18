@@ -5,9 +5,8 @@ on:
     branches: [main]
   pull_request:
 
-# Least privilege for the workflow token; jobs ask for more only if they need it.
-permissions:
-  contents: read
+# The workflow token starts with nothing; each job asks for exactly what it uses.
+permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -27,15 +26,21 @@ jobs:
       security-events: write # upload SARIF to GitHub code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token on disk for later steps (or PR code) to read
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install --upgrade pip && pip install . "ruff==0.17.7" "pip-audit==2.10.1"
+      - run: python -m pip install --upgrade pip && pip install . "ruff==0.17.7" "pip-audit==2.10.1" "zizmor==1.33.1"
       - name: ruff
         run: ruff check src tests scripts --output-format github
       - name: pip-audit (known vulnerabilities in the installed dependencies)
         run: pip-audit --skip-editable --progress-spinner off
+      - name: zizmor (workflow and action security, incl. known-vulnerable and impostor actions)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --min-severity medium --format github .
       - name: Secret scan of the repository
         run: bifrost leaks . --sarif leaks.sarif
       - name: Leaks → code scanning
@@ -49,8 +54,12 @@ jobs:
     name: Tests + the full saga
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token on disk for later steps (or PR code) to read
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -80,6 +89,8 @@ jobs:
       pull-requests: write # the sticky PR comment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token on disk for later steps (or PR code) to read
       # The same action anyone can use: `uses: danielguillaumont/bifrost@v4.0.0` (see action.yml)
       - name: Plan terraform/asgard, gate what this change adds (laws + attack paths), comment on the PR
         uses: ./
@@ -98,8 +109,12 @@ jobs:
     name: Ragnarök control validation
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token on disk for later steps (or PR code) to read
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -113,6 +128,8 @@ jobs:
         run: >-
           bifrost ragnarok --out ragnarok
           --min-prevented 6 --min-detected 6 --max-false-positives 0 --max-benign-broken 0
+      - name: Hostile-PR drill (attacks on the gate itself; every one must be stopped)
+        run: bifrost drill --out ragnarok --require-all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -131,6 +148,8 @@ jobs:
       attestations: write # store it on GitHub
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token on disk for later steps (or PR code) to read
       - run: docker build --build-arg TERRAFORM_VERSION=${{ env.TERRAFORM_VERSION }} -t bifrost:ci .
       - name: Smoke test (runs as a non-root user)
         run: |
