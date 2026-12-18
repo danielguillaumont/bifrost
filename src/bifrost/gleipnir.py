@@ -64,8 +64,10 @@ def size(doc: dict) -> int:
 # CloudTrail record -> policy evaluation request
 # --------------------------------------------------------------------------
 
-def to_request(e: dict) -> forseti.Request | None:
-    """The request an SCP would have seen. None if SCPs don't apply to the caller."""
+def to_request(e: dict, tags: dict[str, dict] | None = None) -> forseti.Request | None:
+    """The request an SCP would have seen. None if SCPs don't apply to the caller.
+    tags: principal ARN -> its tags (CloudTrail doesn't record them; the inventory does). They become
+    aws:PrincipalTag/<key>, which tag-keyed SCPs such as 08 (AI agents) depend on."""
     ident = e.get("userIdentity") or {}
     kind = ident.get("type")
     if kind in ("AWSService", "Anonymous", None) or not ident.get("arn"):
@@ -96,6 +98,8 @@ def to_request(e: dict) -> forseti.Request | None:
     }
     if ctx["aws:PrincipalAccount"] == realm.ACCOUNT_ID:
         ctx["aws:PrincipalOrgID"] = realm.ORG_ID
+    for k, v in ((tags or {}).get(principal_arn) or {}).items():
+        ctx[f"aws:PrincipalTag/{k}"] = v
     try:
         ip = ipaddress.ip_address(e.get("sourceIPAddress", ""))
         ctx["aws:SourceIp"] = e["sourceIPAddress"]

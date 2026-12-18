@@ -1,0 +1,55 @@
+{
+  "note": "Frigg as released in v5.0.0, scored before v6 widened it",
+  "catalogue": {
+    "source": "https://github.com/DataDog/pathfinding.cloud",
+    "commit": "4ca07ccaee824296148744508415252c7f7547a1",
+    "license": "Apache-2.0",
+    "retrieved": "2026-12-18"
+  },
+  "summary": {
+    "paths": 92,
+    "modelled": 91,
+    "found": 19,
+    "negatives": 315,
+    "false_positives": 0
+  },
+  "by_category": {
+    "new-passrole": {
+      "paths": 47,
+      "found": 2
+    },
+    "existing-passrole": {
+      "paths": 23,
+      "found": 0
+    },
+    "self-escalation": {
+      "paths": 8,
+      "found": 5
+    },
+    "principal-access": {
+      "paths": 14,
+      "found": 12
+    }
+  },
+  "found": [
+    "ec2-001",
+    "iam-001",
+    "iam-002",
+    "iam-003",
+    "iam-004",
+    "iam-005",
+    "iam-006",
+    "iam-007",
+    "iam-008",
+    "iam-009",
+    "iam-012",
+    "iam-014",
+    "iam-015",
+    "iam-017",
+    "iam-018",
+    "iam-019",
+    "iam-021",
+    "lambda-001",
+    "sts-001"
+  ]
+}

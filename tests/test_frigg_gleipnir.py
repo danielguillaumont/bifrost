@@ -105,7 +105,7 @@ DEPLOY_SESSION = {"type": "AssumedRole", "arn": f"arn:aws:sts::{ACCT}:assumed-ro
 
 def test_every_scp_is_valid_and_fits_the_size_quota():
     scps = gleipnir.load()
-    assert len(scps) == 7
+    assert len(scps) == 8
     for name, doc in scps:
         assert doc["Version"] == "2012-10-17", name
         assert gleipnir.size(doc) <= gleipnir.SCP_SIZE_LIMIT, name

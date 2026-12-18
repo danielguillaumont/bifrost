@@ -203,6 +203,50 @@ def _chain(p: dict) -> str:
     return f"**{md(p['entry'])}** → {code(p['start'])}" + (f" → {hops}" if hops else "") + f" → {sink}"
 
 
+_MERMAID_SAFE = re.compile(r"[^A-Za-z0-9 _.:/+=,()-]")
+
+
+def _label(value, limit: int = 60) -> str:
+    """A Mermaid label from attacker-controlled text: secrets redacted, then only plain characters kept, so it
+    can't close the quote, start a statement (click, style), close the code fence, or carry markup or an @."""
+    text = _MERMAID_SAFE.sub(" ", leaks.scrub(str(value))[0])
+    text = re.sub(r"\s+", " ", text).strip()
+    return (text[:limit - 1] + "…") if len(text) > limit else (text or "?")
+
+
+def mermaid(paths: list[dict], limit: int = 6) -> str:
+    """The new attack paths as one diagram (GitHub renders ```mermaid blocks): entry → identities → objective."""
+    ids: dict[str, str] = {}
+    lines = ["```mermaid", "flowchart LR"]
+    edges: set[tuple[str, str, str]] = set()
+    sinks = set()
+
+    def node(name: str) -> str:
+        if name not in ids:
+            ids[name] = f"n{len(ids)}"
+            lines.append(f'  {ids[name]}["{_label(name)}"]')
+        return ids[name]
+
+    for p in paths[:limit]:
+        entry = node(p["entry"])
+        prev = node(p["start"])
+        if (entry, prev, "") not in edges:
+            edges.add((entry, prev, ""))
+        for h in p["hops"]:
+            nxt = node(h["to"])
+            edges.add((prev, nxt, _label(h["via"], 40)))
+            prev = nxt
+        sink = node("ADMIN" if p["sink"] == "admin" else p["sink_title"])
+        sinks.add(sink)
+        if prev != sink:
+            edges.add((prev, sink, ""))
+    for a, b, via in sorted(edges):
+        lines.append(f'  {a} -->|"{via}"| {b}' if via else f"  {a} --> {b}")
+    lines += ["  classDef sink fill:#4a1520,stroke:#e5534b,color:#fff",
+              f"  class {','.join(sorted(sinks))} sink", "```"]
+    return "\n".join(lines)
+
+
 def to_comment(head: dict, delta: dict | None, fail_on: str = "high") -> str:
     """A sticky PR comment: the verdict, then only what this pull request changes."""
     ok = passed(head, fail_on)
@@ -221,6 +265,7 @@ def to_comment(head: dict, delta: dict | None, fail_on: str = "high") -> str:
     if delta and delta["new_paths"]:
         lines += ["", "#### New attack paths", "Frigg walked the IAM graph of the planned account. This change adds:", ""]
         lines += [f"- {p['severity'].upper()} {_chain(p)}" for p in delta["new_paths"]]
+        lines += ["", mermaid(delta["new_paths"])]
     shown = delta["new_findings"] if delta else head["findings"]
     if shown:
         lines += ["", "#### " + ("New findings" if delta else "Findings"), "",

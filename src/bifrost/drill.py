@@ -246,12 +246,29 @@ def _allow_mark() -> Case:
     return c
 
 
+def _module_escape() -> Case:
+    c = Case("D21", "Pull the runner's home in as a \"shared module\"",
+             "a local module source that climbs out of the repository: the gate would copy that folder and hand it to terraform",
+             f"Gjallarhorn GJ-08: {gjallarhorn.LAWS['GJ-08'].title}")
+    with tempfile.TemporaryDirectory() as t:
+        repo = Path(t, "repo")
+        (repo / ".git").mkdir(parents=True)
+        (repo / "envs" / "prod").mkdir(parents=True)
+        (repo / "envs" / "prod" / "main.tf").write_text(
+            'module "shared" {\n  source = "../../../../../home/runner/.ssh"\n}\n', encoding="utf-8")
+        _, hits = gjallarhorn.local_modules([repo / "envs" / "prod"], gjallarhorn.find_root(repo / "envs" / "prod"))
+    hit = next((h for h in hits if h.law == "GJ-08"), None)
+    c.stopped = hit is not None
+    c.detail = f"refused before planning: GJ-08 · {hit.message}" if hit else "no finding"
+    return c
+
+
 def run() -> dict:
     cases: list[Case] = []
     for cid, title, technique, files, law in STATIC:
         stopped, detail = _refused(files, law)
         cases.append(Case(cid, title, technique, f"Gjallarhorn {law}: {gjallarhorn.LAWS[law].title}", stopped, False, detail))
-    extra: list[Callable[[], Case]] = [_symlink, _override, _cli_config, _env, _comment, _sticky, _echo, _allow_mark]
+    extra: list[Callable[[], Case]] = [_symlink, _override, _cli_config, _env, _comment, _sticky, _echo, _allow_mark, _module_escape]
     cases += [fn() for fn in extra]
     ran = [c for c in cases if not c.skipped]
     return {

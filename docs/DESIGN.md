@@ -178,3 +178,33 @@ In Ragnarök the policy is built from the benign half of the recording only, so 
 ## 17. Explaining decisions, and speaking OCSF
 
 `bifrost why` uses the same `evaluate()` as everything else and then walks every layer in AWS's order to show what matched where. The decision and the explanation can't disagree, because the decision comes from the same function. Muninn's alerts export as OCSF Detection Findings (class 2004), the schema AWS Security Lake and most SIEMs ingest, so the detections can leave the demo.
+
+## 18. Einherjar: graded on someone else's answer key
+
+Ragnarök's scenarios, Frigg's tests and Frigg itself share an author, so a score of 6/6 says little about the paths that author never thought of. Einherjar takes the other side's list: every AWS path in Datadog's pathfinding.cloud catalogue, vendored at a pinned commit (Apache-2.0, with its NOTICE) so a catalogue change is a reviewed diff, not a surprise in CI.
+
+**The builder reads the catalogue; Frigg never does.** For each entry Einherjar builds the smallest account the entry describes: an attacker holding exactly the listed permissions on `*`, and the prerequisites as resources (an admin role trusting the service the entry names, read from its own text with a regex rather than from Frigg's tables; a workload already running as admin; a group; a user with both key slots full). Frigg's techniques are its own tables, written from AWS's documentation: 19 services a role can be passed to, each with the sets of actions that make it run code, and 15 kinds of running workload with the actions that take one over. A miss is therefore a gap in Frigg, not a typo in a shared table.
+
+**False positives count as much as finds.** A tool that flags everything scores 92/92. So every path also gets near-miss twins that must not be flagged: each required permission removed (skipped when the rest still holds another catalogue path, where flagging would be right), the same permission denied by an SCP, `iam:PassRole` limited by `iam:PassedToService` to another service, and the admin role trusting a different service. 366 twins, 0 flagged. The public comparison of these tools I could find measured recall only.
+
+**Least-privilege grants too.** A new function or job has no ARN until it exists, so a policy scoped to `function:app-*` used to look like "no permission". Frigg now asks whether the attacker could create something with a name the grant allows, in its own account. Without that, scoped grants found 46 of 92.
+
+**What it found.** v5's Frigg found 19 of 92. It modelled PassRole to EC2 and Lambda only, and checked every PassRole against `ec2.amazonaws.com` whatever service the role was going to. The fixes are the two tables, groups, the two-key limit, console passwords only where none exists, and `CreatePolicyVersion` on a policy another identity holds. Ragnarök keeps the v5 ruleset (`rules="v4"`) so its v5.0 column scores the engine that shipped.
+
+**The limit.** Generated accounts test the analysis, not exploitation: a path that works on paper but fails on a real service quirk would still score. That is what the catalogue's own labs, deployed to a real sandbox account, are for.
+
+## 19. AI agents are identities with untrusted input
+
+An AI agent's role is an entry point controlled by whoever can put text in front of the agent: a support ticket, a web page, a file. R7 is that case: a support agent with `s3:*Object` on the records it looks up, steered by a ticket into deleting them, from inside the network with its own valid credentials. Nothing v5 had saw it: no new IP, no stolen key, no IAM change.
+
+The controls follow the identity, not the attack. **SCP 08** denies destructive data, logging, key and IAM actions to any principal tagged `workload-type=ai-agent`: ABAC, so it covers every future agent without naming one, and it denies `iam:*` so the agent can't untag itself. Forseti and Frigg evaluate `aws:PrincipalTag/*` from the inventory, and Gleipnir's replay looks the tags up because CloudTrail doesn't record them. **MUN-16** pages on a destructive call by a role under `/agent/`, the path CloudTrail does show, so tag and path mark the same identities two ways. **Frigg** labels a service-trusted agent role as an entry anyone can prompt, and rates its destructive reach high where an ordinary workload's would be by design. **Víðarr** cuts it to the `GetObject` calls it really makes, which alone stops the attack.
+
+The agent's role has no boundary, which also widened R4: the contractor who can rewrite trust policies can now take the agent's role too. Ragnarök shows that path instead of hiding it.
+
+## 20. Shared modules, and `bifrost init`
+
+Real repositories call `../../modules/x`. The gate now follows local module calls, recursively, and stages each module at its repository-relative path so the relative source still resolves in the copy. Each one is inspected like the folder itself. A source that resolves outside the repository is refused (GJ-08): the gate copies what modules point at, and `../../../../home/runner` would copy the runner's home into the plan. The repository root is found by looking for `.git`, not by running `git` inside an untrusted checkout.
+
+New attack paths are also drawn as a Mermaid diagram in the comment. Mermaid has its own injection surface (`click` statements, quotes, the code fence), so every label is reduced to letters, digits and a few punctuation marks after secrets are scrubbed.
+
+`bifrost init` writes the workflow the README describes, with the Action pinned to the release's commit (looked up from the tag's `^{}` line, since an annotated tag's own SHA is not the commit), `permissions: {}` at the top, and `persist-credentials: false`. The paths it writes are validated, because they land in YAML.

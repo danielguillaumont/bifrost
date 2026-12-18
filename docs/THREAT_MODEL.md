@@ -46,6 +46,7 @@ flowchart LR
 | Information disclosure | A bucket policy is rewritten to grant an outside account | SCP 07 (resource policies only through the pipeline); RCP (data only to the organization); MUN-11 real-time rule; Frigg "outside account" edge | Ragnarök R3, `test_scp07_stops_the_rewrite_and_the_rcp_makes_it_harmless_anyway` |
 | Information disclosure | Secrets committed to a repository | `bifrost leaks` in CI → code scanning; `.gitignore`; push protection (recommended) | `hygiene` CI job, Act 1 |
 | Information disclosure | Data copied to another region | SCP 05 data residency (ca-central-1 / ca-west-1) | Gleipnir |
+| Tampering | A prompt-injected AI agent deletes customer data with its own valid credentials | SCP 08 (agent-tagged principals can't delete data, touch keys, logging or IAM); MUN-16 real-time rule on `/agent/` roles; Víðarr cuts the agent to its reads; Frigg rates an agent's destructive reach high | Ragnarök R7, `test_agent.py` |
 | **D**enial of service | KMS key scheduled for deletion (crypto-shredding) | SCP 03; MUN-08 real-time rule; Thor cancels and re-enables | Act 7, Gleipnir |
 | **E**levation of privilege | Identity writes itself an admin policy | Least privilege (TYR-IAM-01/02), SCP 04 (IAM changes only through the pipeline), Frigg choke point | Frigg PATH-01, Gleipnir (`paths_open_with = 0`) |
 | Elevation of privilege | Pipeline creates an unbounded admin role | Permissions-boundary delegation; deny on own role and boundary | Frigg on the `main` plan: no path to admin, `test_a_permissions_boundary_caps_what_a_pipeline_can_create` |
@@ -73,6 +74,8 @@ Heimdall plans Terraform from pull requests. `terraform plan` is not read-only: 
 | Tampering | Traffic redirected through `endpoints`, a proxy or a credentials file in a child module | GJ-03 (the gate's own override replaces the root module's endpoints) | Drill D10, D11, D14 |
 | Tampering | An override file or a symlink swaps what the review saw for something else | GJ-04 override files, GJ-07 symlinks; the workspace copy never follows links | Drill D12, D13 |
 | Tampering | A payload in a downloaded module | The gate re-inspects `.terraform/modules` after `init`, before `plan` | Drill D09 |
+| Information disclosure | A "shared module" source climbs out of the repository (`../../../../home/runner`), so the gate copies that folder into the plan | Local modules are followed and inspected; GJ-08 refuses a source outside the repository, GJ-07 one that goes through a link | Drill D21 |
+| Spoofing | A resource name injects a link or statement into the attack-path diagram | Mermaid labels are reduced to plain characters after scrubbing | `test_the_attack_path_diagram_cannot_be_injected` |
 | Spoofing | A forged "PASSED" verdict: Markdown, HTML or a link injected through a resource name | Every value is escaped before it reaches the comment; the sticky comment is only edited when the bot wrote it | Drill D17, D18 |
 | Information disclosure | A secret echoed into the comment, SARIF or step summary | Every output is scrubbed with no opt-out, before Markdown escaping | Drill D19, D20 |
 
@@ -94,7 +97,9 @@ Heimdall plans Terraform from pull requests. `terraform plan` is not read-only: 
 | `sts:GetCallerIdentity` can't be denied | AWS design; it reveals only the caller's own identity | Detect it (MUN-01) rather than prevent it |
 | Humans still have IAM users | The scenario needs one; it is the root cause in the postmortem | IAM Identity Center |
 | The emulator is not AWS | IAM, trails and SCP effects are modelled, not native | The Terraform deploys to a real sandbox account unchanged |
-| Forseti doesn't model ABAC on resource tags or VPC endpoint policies | Not used for decisions in Asgard | Extend the engine before relying on it for those |
+| Forseti models principal tags (`aws:PrincipalTag`), not resource tags or VPC endpoint policies | Not used for decisions in Asgard | Extend the engine before relying on it for those |
+| An AI agent tagged but not under `/agent/` (or the reverse) is covered by SCP 08 or MUN-16, not both | CloudTrail doesn't carry principal tags, so the detection needs the path | A Huginn check that every agent-tagged role sits under `/agent/` |
+| Einherjar checks the analysis on generated accounts | Exploiting 92 paths needs a real account | Deploy pathfinding.cloud's labs to a sandbox account and replay |
 | Gjallarhorn is a static check of HCL text | An HCL parser would see what the text hides; the CLI config, the clean environment and the module re-check are there for what slips past | Run the gate's plan in a throwaway container with no network but the provider mirror |
 | A provider on the allow-list could have a bug that reads files | It is HashiCorp's AWS provider; the plan still runs with no secrets in its environment | Plan with no network beyond the emulator |
 | Víðarr's cut is only as good as the trail window | An action used once a quarter looks unused in a week of logs | Rightsize from 90 days of CloudTrail, and keep the cut behind the gate's review |

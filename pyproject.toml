@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bifrost"
-version = "5.0.0"
+version = "6.0.0"
 description = "A cloud security pipeline for AWS, told as a Norse saga: IaC gate, IAM attack-path analysis, SCP guardrails proven by replay, threat detection, automated response and recovery, compliance as code."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,7 +24,7 @@ bifrost = "bifrost.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-bifrost = ["static/*.css"]
+bifrost = ["static/*.css", "data/*.json", "data/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

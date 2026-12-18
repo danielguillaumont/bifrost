@@ -35,11 +35,13 @@ IP_APP = "10.20.1.15"         # Freyr's app server
 IP_HODR = "10.20.5.9"         # an engineer's laptop on the VPN
 IP_THOR = "10.20.9.10"        # the automated responder
 IP_HUGINN = "10.20.9.11"      # the read-only posture scanner
+IP_AGENT = "10.20.3.40"       # the support AI agent's runtime (AgentCore in VPC mode)
 IP_LOKI = "203.0.113.66"      # the internet (TEST-NET-3, reserved for docs)
 
 UA_APP = "freyr-app/2.3 Boto3/1.x"
 UA_EC2_IMDS = "ec2.amazonaws.com"  # EC2 refreshing an instance role's credentials
 UA_HODR = "aws-cli/2.15.0 Python/3.11.6 Windows/11 exe/AMD64"
+UA_AGENT = "support-agent/1.4 strands-agents/1.x Boto3/1.x"
 UA_LOKI = "aws-cli/2.15.0 Python/3.11.6 Linux/6.5.0-kali3-amd64 exe/x86_64.kali"
 
 
