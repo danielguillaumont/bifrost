@@ -19,9 +19,9 @@ One command builds a small AWS environment with Terraform, maps every way an ide
 
 ## The story in one paragraph
 
-**Asgard** is a small AWS account: a VPC, an encrypted S3 bucket of customer records (**Baldr's vault**), CloudTrail, KMS, and an app (**Freyr**) that runs on an EC2 role fenced in by a permissions boundary. **Heimdall** checks every Terraform change before deploy and blocks Loki's pull request, which would open a path from *any GitHub repository* to admin. **Frigg**, who knows every fate, maps the attack paths in the live account and names the one that matters: Höðr's hand-made user can write itself any policy. That evening Höðr pushes his dotfiles to GitHub, `~/.aws/credentials` included. **Loki** scrapes the key and walks exactly the path Frigg predicted: admin, audit log off, backdoor, steal, encrypt for ransom. **Muninn** spots every step. **Thor** locks Loki out and proves it. **Mimir** restores every file and checks its hash. **Gleipnir**, the chain that bound the wolf, replays the real audit trail through eight organization guardrails (SCPs): 45 of 46 attack calls stopped, 0 of 384 legitimate calls broken. A last console change is reverted automatically, and **the Norns** write the postmortem, the compliance report and a tamper-evident evidence pack.
+**Asgard** is a small AWS account: a VPC, an encrypted S3 bucket of customer records (**Baldr's vault**), CloudTrail, KMS, and an app (**Freyr**) that runs on an EC2 role fenced in by a permissions boundary. **Heimdall** checks every Terraform change before deploy and blocks Loki's pull request, which would open a path from *any GitHub repository* to admin. **Frigg**, who knows every fate, maps the attack paths in the live account and names the one that matters: Höðr's hand-made user can write itself any policy. That evening Höðr pushes his dotfiles to GitHub, `~/.aws/credentials` included. **Loki** scrapes the key and walks exactly the path Frigg predicted: admin, audit log off, backdoor, steal, encrypt for ransom. **Muninn** spots every step. **Thor** locks Loki out and proves it. **Mimir** restores every file and checks its hash. **Gleipnir**, the chain that bound the wolf, replays the real audit trail through eight organization guardrails (SCPs): 45 of 46 attack calls stopped, 0 of 402 legitimate calls broken. A last console change is reverted automatically, and **the Norns** write the postmortem, the compliance report and a tamper-evident evidence pack.
 
-Then **Ragnarök** asks whether any of it actually works beyond the one attack it was built for: seven more attack scenarios, the last a prompt-injected AI agent, each scored on prediction, prevention and detection with three releases' controls on the same recording. **Víðarr** trims every identity an attacker started from down to what it really used, and proves the cut breaks nothing. Because a security gate that plans strangers' Terraform is itself a target, **Gjallarhorn** guards the gate, and a drill of 21 hostile pull requests proves it on every CI run. And because tests written by the same hand as the code prove little, the **Einherjar** score Frigg against someone else's answer key: all 92 AWS privilege-escalation paths in Datadog's public pathfinding.cloud catalogue, with 366 near-miss twins that must not be flagged.
+Then **Ragnarök** asks whether any of it actually works beyond the one attack it was built for: seven more attack scenarios, the last a prompt-injected AI agent, each scored on prediction, prevention and detection with three releases' controls on the same recording. **Víðarr** trims every identity an attacker started from down to what it really used, and proves the cut breaks nothing. Because a security gate that plans strangers' Terraform is itself a target, **Gjallarhorn** guards the gate, and a drill of 21 hostile pull requests proves it on every CI run. And because tests written by the same hand as the code prove little, the **Einherjar** score Frigg against someone else's answer key: all 92 AWS privilege-escalation paths in Datadog's public pathfinding.cloud catalogue, with 366 near-miss twins that must not be flagged. The **Valkyrie** do the same for the detections, with recordings of real attacks on real AWS: v6 recognized 8 of 36, now all 36, and on a second library nobody had looked at first, 20 of 54 against v6's 13.
 
 > In the myth, Loki can't hurt Baldr himself, so he guides blind Höðr's hand with a mistletoe dart. Here, the "mistletoe" is one over-broad IAM permission (`iam:PutUserPolicy` on `*`) on Höðr's hand-made user.
 
@@ -30,11 +30,11 @@ Then **Ragnarök** asks whether any of it actually works beyond the one attack i
 | Act | Who | What happens | Security job | Real-world equivalent |
 |---|---|---|---|---|
 | 1 | **Heimdall** | Scans the Terraform plan with 19 rules **and** an attack-path analysis; Loki's PR is blocked because it opens a new path to admin. The repo is secret-scanned | Shift-left, policy as code | Checkov, OPA, PMapper, gitleaks |
-| 2 | **Bifröst** | `terraform apply` builds Asgard (50 resources) | Infrastructure as code | Terraform in CI/CD |
+| 2 | **Bifröst** | `terraform apply` builds Asgard (56 resources) | Infrastructure as code | Terraform in CI/CD |
 | 3 | **Freyr** | The app writes 12 records with **temporary role credentials** (no access keys); Höðr leaks his | Workload identity | EC2 instance roles, IMDSv2 |
 | 4 | **Huginn · Frigg** | Live posture + drift; **Frigg builds the IAM graph and predicts the attack path** and its choke point | CSPM, CIEM, attack-path analysis | Wiz, Security Hub, PMapper |
 | 5 | **Loki** | Scrapes the public repo, then 8 real API calls checked by IAM, each labelled with MITRE ATT&CK | Red team | Stratus Red Team |
-| 6 | **Muninn** | 16 detections → 11 alerts → **1** incident; confirms the predicted path was walked | Threat detection | GuardDuty, a SIEM |
+| 6 | **Muninn** | 34 detections → 11 alerts → **1** incident; confirms the predicted path was walked | Threat detection | GuardDuty, a SIEM |
 | 7 | **Thor** | Preserve evidence, quarantine, repair, **replay Loki's keys to prove they're dead**, eradicate | Incident response (NIST 800-61) | SOAR |
 | 8 | **Mimir** | Restore from S3 versions; 12/12 SHA-256 match; RPO 0 | Backup and recovery | S3 Versioning, AWS Backup |
 | 9 | **Gleipnir** | **Replays the real trail through 8 SCPs and an RCP** with an IAM policy engine: what they'd block, what they'd break | Preventive guardrails | AWS Organizations SCPs |
@@ -53,7 +53,7 @@ One attack proves little when the defenses were written for it. `bifrost ragnaro
 | **Detected before the objective** | 3/7 | 6/7 | **7/7** |
 | Attack steps detected | 7/21 | 15/21 | **16/21** |
 | False-positive alerts on benign traffic | 0 | 0 | **0** |
-| Benign calls the guardrails would break | 0/427 | 0/427 | **0/427** |
+| Benign calls the guardrails would break | 0/451 | 0/451 | **0/451** |
 
 | Scenario | ATT&CK | What v3.0 missed | What closed it |
 |---|---|---|---|
@@ -95,6 +95,31 @@ Every number above comes from scenarios this repository wrote. `bifrost einherja
 | **All** | **92** | **19** | **92** |
 
 Also found when the grants are scoped the least-privilege way (this account's ARNs only, `PassRole` on the one role, so a new function has to be given a name that fits): **92/92**. False positives: **0 of 366** twins. The account builder reads the catalogue; Frigg never does: its techniques are its own tables, written from AWS's documentation, so a miss is a real gap and a flagged twin a real false positive. v5's misses were the to-do list for this release, so 92/92 means the known catalogue is covered, not that every possible path is. Writing those tables also fixed a v5 bug: Frigg checked every `iam:PassRole` against EC2 whatever service the role was being passed to. CI fails below 92 found or above 0 false positives. The limit, stated plainly: this tests the analysis on generated accounts, not exploitation in a live one (that's what the catalogue's own labs do).
+
+## Valkyrie: detections against real recordings
+
+Muninn's detections had only ever read logs this repository produced. `bifrost valkyrie` gives them someone else's: the CloudTrail records AWS wrote when Datadog's [Stratus Red Team](https://github.com/DataDog/stratus-red-team) ran its attack techniques against a real account (Apache-2.0, vendored at a pinned commit by [`refresh_stratus.py`](scripts/refresh_stratus.py), with names, keys and tokens removed). 36 of its 46 AWS techniques have a recording.
+
+Two rules keep the score honest. An alert only counts if the same key doing **harmless** work from the same address does not raise it, because "a stranger's key was used" is true of every recording and names none of them. And each technique has innocent twins (the pipeline makes the same call, the snapshot is shared with your own account, one secret is read instead of fifty) that must stay quiet.
+
+| | v6.0 | Now |
+|---|---:|---:|
+| **Stratus Red Team**: recorded attacks recognized for what they are | 8/36 | **36/36** |
+| False positives on 69 innocent twins | 0 | **0** |
+| **Splunk attack_data**: first look, detections frozen before opening it | 13/54 | **20/54** |
+| The same library after working on what it showed | | 33/54 |
+
+**Read the third row first.** The new detections were written with Stratus' recordings open, so 36/36 means that library is covered, not that any attack would be. [Splunk's attack_data](https://github.com/splunk/attack_data) was the check on that: scored with the detections frozen before anyone opened it, counting an alert only if it includes the call the recording is about (without that stricter rule, added after the first run, it would read 24). 20 of 54 is the closest thing here to an unbiased number, and it is published in [`valkyrie-unseen.json`](src/bifrost/data/valkyrie-unseen.json) with every miss by name ([`score_attack_data.py`](scripts/score_attack_data.py) reproduces the current one). Some of the 21 still missed are everyday calls not worth waking anyone for (an image push, one denied model call); some are real gaps (bulk log reads, network ACL changes, bulk group deletion). The twins are written by hand, by the same author as the detections.
+
+Real logs also broke things the emulator never could. EC2 says `Client.UnauthorizedOperation` where other services say `AccessDenied`, so a burst of EC2 denials was invisible. A security group rule has a short form in CloudTrail that neither Muninn nor the **deployed EventBridge rule** matched. `208.236.235.254/0` is the whole internet too. Lambda puts its API version in the event name. All fixed, and tested.
+
+### Muninn on your own trail
+
+```bash
+bifrost muninn ./AWSLogs --network 198.51.100.0/24 --trusted-account 111122223333 --pipeline 'arn:aws:iam::*:role/deploy'
+```
+
+Point it at a copy of the trail's bucket: folders are read recursively and a record delivered twice counts once. The options say what "outside" means for you: your office or VPN egress, your other accounts, the roles that deploy, and the buckets that matter most (`--crown-jewels`). Without them it assumes private address ranges only, and if nothing in the trail came from inside, it skips the one detection that would then flag everybody, and says so.
 
 ## Use Heimdall on your own Terraform
 
@@ -149,6 +174,7 @@ Pin the Action to a commit SHA in production: tags can be moved, as `trivy-actio
 - **Guardrails proven before rollout** ([`gleipnir.py`](src/bifrost/gleipnir.py), [`terraform/gleipnir`](terraform/gleipnir)): eight deny-list SCPs and a resource control policy, each checked against AWS's 5,120-character limit, replayed against every CloudTrail record of the run. The answer to "will this SCP break production?" is a number, not a guess.
 - **Permission-boundary delegation** ([`iam.tf`](terraform/asgard/iam.tf)): the GitHub OIDC deploy role can create workload roles **only** with the boundary attached, can't touch its own role or the boundary, and can only pass roles to EC2. Frigg proves the pipeline has no path to admin.
 - **Measured, not asserted** ([`ragnarok.py`](src/bifrost/ragnarok.py)): attack emulation with ground-truth labels, so every control has a prevention rate, a detection rate, a time-to-detect in steps, and a false-positive count, compared release over release in CI.
+- **Detections graded on real attacks** ([`valkyrie.py`](src/bifrost/valkyrie.py)): 36 recordings of real techniques, innocent twins for false positives, and a second library for the number that can't be tuned.
 - **A data perimeter** ([`terraform/gleipnir`](terraform/gleipnir), [`network.tf`](terraform/asgard/network.tf)): instance credentials only work through their own VPC's endpoint (`aws:ec2InstanceSourceVPC`), resource policies change only through the pipeline, and a resource control policy keeps the vault's data inside the organization even if a bucket policy is rewritten.
 - **A gate that defends itself** ([`gjallarhorn.py`](src/bifrost/gjallarhorn.py), [`drill.py`](src/bifrost/drill.py)): poisoned-pipeline attacks stopped before `terraform plan`, proved by 21 hostile pull requests on every CI run.
 - **AI agents as identities** (R7, SCP 08, MUN-16): an agent's role is an entry point anyone who can write it a ticket controls, so the guardrail keys on the agent tag (ABAC, which Forseti and Frigg now evaluate), the detection on its `/agent/` path, and Víðarr cuts it to the reads it really makes.
@@ -188,13 +214,14 @@ docker run --rm -v "$PWD/runtime:/bifrost/runtime" bifrost saga
 | `bifrost gjallarhorn terraform/` | The gate's pre-plan check alone, no Terraform needed (also a pre-commit hook) |
 | `bifrost drill --require-all` | Throw 21 hostile pull requests at the gate; fails if any gets through |
 | `bifrost einherjar --min-found 92` | Score Frigg against every AWS path in pathfinding.cloud, with near-miss twins for false positives |
+| `bifrost valkyrie --min-recognized 36` | Score Muninn against real CloudTrail recordings of attacks, with innocent twins for false positives |
 | `bifrost init terraform/prod` | Write a GitHub workflow that gates this repository's Terraform, pinned to a commit SHA |
 | `bifrost leaks . --sarif leaks.sarif` | Secret scan of a folder |
-| `bifrost muninn cloudtrail/*.json.gz --ocsf findings.json` | Muninn on a **real** CloudTrail export; alerts as OCSF Detection Findings for Security Lake or a SIEM |
+| `bifrost muninn ./AWSLogs --network CIDR --ocsf findings.json` | Muninn on a **real** CloudTrail export (files or a folder); alerts as OCSF Detection Findings for Security Lake or a SIEM |
 | `bifrost huginn --live` | Huginn on a **real** AWS account (read-only calls, your credentials) |
 | `bifrost verify-evidence` | Re-hash the last run's evidence pack |
 | `bifrost laws` | List every rule, detection, guardrail and scenario |
-| `pytest` | 131 tests, including the full saga |
+| `pytest` | 163 tests, including the full saga |
 
 ## What's real and what's simulated
 
@@ -227,11 +254,12 @@ src/bifrost/
   gjallarhorn.py       the gate's own guard: refuses Terraform that would run code or read files during plan
   drill.py             21 hostile pull requests against the gate
   einherjar.py         Frigg scored against pathfinding.cloud (data/: the vendored catalogue, pinned)
+  valkyrie.py          Muninn scored against Stratus Red Team's recordings (data/: vendored, scrubbed, pinned)
   init.py              bifrost init: a pinned Heimdall workflow for any repository
   vidarr.py            least privilege from real use, proved by replay
   huginn.py            posture scan of the live account + drift against Terraform state
   loki.py              the attack, step by step (MITRE ATT&CK)
-  muninn.py            16 detections over CloudTrail records + incident correlation + OCSF export
+  muninn.py            34 detections over CloudTrail records + incident correlation + OCSF export
   ragnarok.py          attack scenarios + the predict / prevent / detect scorecard
   thor.py              the response playbook + auto-remediation
   mimir.py             restore from S3 versions with hash verification
@@ -241,7 +269,7 @@ src/bifrost/
   hlidskjalf.py        the dashboard, the scorecard + postmortem
   brand.py             the logo, the runes, and the Aurora design system (static/aurora.css)
 site/                  the website (static, no build step; shares aurora.css with the reports)
-scripts/               fixture refresh, brand images (banners, social card)
+scripts/               fixture and benchmark refresh, brand images (banners, social card)
 tests/                 unit tests on real plan JSON + the end-to-end saga
 .github/workflows/     CI (lint, pip-audit, secrets, tests, gate, image scan, SBOM, provenance), CodeQL, Scorecard, website
 docs/DESIGN.md         the design decisions and trade-offs
@@ -268,7 +296,7 @@ SECURITY.md            how to report a vulnerability, and how to use the Action 
 | Infrastructure as code (Terraform), drift detection | `terraform/`, Acts 2 and 10 |
 | Policy as code, shift-left security in CI/CD | `tyr.py`, `heimdall.py`, the `heimdall` CI job → GitHub code scanning |
 | Posture management and compliance (CIS v3.0.0, NIST 800-53, Security Hub, NIST CSF) | `tyr.py`, `compliance.py`, `compliance.md` |
-| Logging, detection engineering, MITRE ATT&CK, real-time alerting, OCSF | `ratatoskr.py`, `muninn.py`, `detection.tf` |
+| Logging, detection engineering, MITRE ATT&CK, real-time alerting, OCSF, detections measured on real recordings | `ratatoskr.py`, `muninn.py`, `valkyrie.py`, `detection.tf` |
 | Incident response, auto-remediation, blameless postmortems | `thor.py`, `postmortem.md` |
 | Secrets management and leak detection | `leaks.py`, the `hygiene` CI job |
 | Backup and disaster recovery, RPO / RTO, encryption | `mimir.py`, S3 versioning, KMS |

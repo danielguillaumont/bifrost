@@ -57,8 +57,8 @@ RULES = [
          re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY( BLOCK)?-----")),
     Rule("LEAK-SLACK-01", "Slack token", "high", re.compile(r"\b(xox[baprs]-[A-Za-z0-9-]{10,72})\b"), 1),
     Rule("LEAK-GEN-01", "High-entropy secret assignment", "high",
-         re.compile(r"(?i)\b[\w.-]*(?:secret|passw(?:or)?d|token|api_?key|private_?key)[\w.-]*\s*[=:]\s*[\"']?([^\s\"'#&,;]{16,})"),
-         1, 4.0),
+         re.compile(r"(?i)(?<!arn:aws:)(?<!arn:aws-cn:)(?<!arn:aws-us-gov:)(?<!\d{12}:)\b[\w.-]*(?:secret|passw(?:or)?d|token|api_?key|private_?key)[\w.-]*\s*[=:]\s*[\"']?(?!arn:aws)([^\s\"'#&,;]{16,})"),
+         1, 4.0),  # an ARN (arn:aws:secretsmanager:…:secret:name) is a secret's address, not the secret
 ]
 
 

@@ -644,6 +644,10 @@ def to_markdown(report: dict) -> str:
         from . import einherjar
 
         lines += ["", einherjar.to_markdown(report["einherjar"])]
+    if report.get("valkyrie"):
+        from . import valkyrie
+
+        lines += ["", valkyrie.to_markdown(report["valkyrie"])]
     if report.get("drill"):
         from . import drill
 

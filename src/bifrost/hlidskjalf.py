@@ -488,6 +488,58 @@ def _einherjar(result: dict | None) -> str:
             + "".join(rows) + "</table></details>")
 
 
+def _valkyrie(result: dict | None) -> str:
+    """Muninn against real CloudTrail recordings of attacks, and against a library it wasn't written for."""
+    if not result:
+        return ""
+    import json
+    from importlib import resources as pkg
+
+    def data(name: str) -> dict:
+        try:
+            return json.loads((pkg.files("bifrost") / "data" / name).read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            return {}
+
+    s, src = result["summary"], result["source"]
+    base, unseen = data("valkyrie-baseline-v6.json"), data("valkyrie-unseen.json")
+    before = base.get("by_tactic", {})
+    was = f"; Muninn as released in v6.0.0 recognized {base['summary']['recognized']}" if base else ""
+    tactics = "".join(f"<tr><td>{escape(t.replace('-', ' ').capitalize())}</td>"
+                      f"<td class='num'>{before.get(t, {}).get('recognized', '—')}/{c['recordings']}</td>"
+                      f"<td class='num'><b>{c['recognized']}/{c['recordings']}</b></td></tr>"
+                      for t, c in sorted(result["by_tactic"].items(), key=lambda kv: -kv[1]["recordings"]))
+    states = {"recognized": "<span class='okc'>✔</span> recognized", "newcomer": "<span class='badc'>✘</span> only as a stranger's key",
+              "missed": "<span class='badc'>✘</span> missed", "no recording": "<span class='dim'>no recording published</span>"}
+    rows = []
+    for r in result["techniques"]:
+        clean = sum(not t["flagged"] for t in r["twins"])
+        quiet = f"{clean}/{len(r['twins'])}" if r["twins"] else "—"
+        by = ", ".join(f"<span title='{escape(result['titles'].get(i, ''))}'>{escape(i)}</span>" for i in r["by"])
+        rows.append(f"<tr><td>{escape(r['name'])}</td><td style='white-space:nowrap'>{states[r['status']]}</td>"
+                    f"<td class='mono'>{by}</td><td class='num'>{quiet}</td></tr>")
+    honest = ""
+    if unseen:
+        v6, first, now = unseen["v6"], unseen["first_look"], unseen["now"]
+        honest = (f"<p class='note'>Muninn's newest detections were written with these recordings open, so the score above says "
+                  f"<b>covered</b>, not <b>unbeatable</b>. The fairer test is a library nobody had looked at: Splunk's attack_data, "
+                  f"scored with the detections frozen before it was opened. v6 recognized {v6['recognized']} of {v6['recordings']}, the new Muninn "
+                  f"<b>{first['recognized']} of {first['recordings']}</b>. After closing the gaps worth closing it is "
+                  f"{now['recognized']}. Some of what is left is everyday calls not worth waking anyone for; some, such as bulk log "
+                  f"reads and network ACL changes, are real gaps.</p>")
+    return (_h2("Valkyrie", "Valkyrie · recordings of real attacks",
+                f"{s['recognized']}/{s['recordings']} recorded attacks recognized, {s['false_positives']} false positives",
+                f"What CloudTrail wrote when Stratus Red Team @{escape(src['commit'][:7])} ran against a real AWS account{was}")
+            + "<table><tr><th>Tactic</th><th>v6.0</th><th>Now</th></tr>" + tactics + "</table>" + honest
+            + f"<p class='dim'>Names that give the tool away are removed first, and an alert only counts if the same key doing "
+              f"harmless work from the same address does not raise it. {s['twins']} innocent twins (the same call made by the "
+              f"pipeline, inside the account, or once instead of fifty times) must raise nothing "
+              f"({s['twins'] - s['false_positives']}/{s['twins']} quiet). Data: <a href='{escape(src['source'])}'>Stratus Red Team</a> "
+              f"(Datadog, Apache-2.0).</p>"
+            + "<details><summary>Every technique</summary><table><tr><th>Technique</th><th>Muninn</th><th>By</th><th>Twins quiet</th></tr>"
+            + "".join(rows) + "</table></details>")
+
+
 def _drill(result: dict | None) -> str:
     """The Gjallarhorn drill: hostile pull requests against the gate itself."""
     if not result:
@@ -568,7 +620,7 @@ def scorecard(report: dict) -> str:
                     f"<td>{t['detected']} <span class='dim'>(v3.0: {o['detected']})</span></td></tr>")
     fps = "".join(f"<li><code>{escape(a['detection'])}</code> {escape(a['summary'])}</li>" for a in cur["false_positives"])
     least = _least_privilege(report.get("least_privilege") or [])
-    bench = _einherjar(report.get("einherjar"))
+    bench = _einherjar(report.get("einherjar")) + _valkyrie(report.get("valkyrie"))
     gate = _drill(report.get("drill"))
     inv, binv, pinv = cur["inventory"], base["inventory"], prev["inventory"]
     return f"""<!DOCTYPE html>

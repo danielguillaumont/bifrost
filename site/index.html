@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,400..700&family=Schibsted+Grotesk:wght@400..800&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Runic&text=%E1%9A%A0%E1%9A%A2%E1%9A%A6%E1%9A%B1%E1%9A%B7%E1%9A%B8%E1%9A%B9%E1%9A%BA%E1%9A%BE%E1%9B%83%E1%9B%87%E1%9B%89%E1%9B%8F%E1%9B%92%E1%9B%97%E1%9B%9A%E1%9B%9C%E1%9B%9E%E1%9B%9F&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Runic&text=%E1%9A%A0%E1%9A%A2%E1%9A%A6%E1%9A%B1%E1%9A%B7%E1%9A%B8%E1%9A%B9%E1%9A%BA%E1%9A%BE%E1%9B%83%E1%9B%87%E1%9B%89%E1%9B%8B%E1%9B%8F%E1%9B%92%E1%9B%97%E1%9B%9A%E1%9B%9C%E1%9B%9E%E1%9B%9F&display=swap">
 <link rel="stylesheet" href="assets/aurora.css">
 <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -84,7 +84,7 @@
       <div><b>7/7</b><span>attacks the guardrails stop before the attacker reaches the goal</span><div class="from">v5.0 controls: 6/7 · v3.0: 4/7</div></div>
       <div><b>7/7</b><span>attacks detected before the attacker gets what they came for</span><div class="from">v5.0 controls: 6/7 · v3.0: 3/7</div></div>
       <div><b>92/92</b><span>AWS privilege-escalation paths from an outside catalogue that the attack-path engine finds</span><div class="from">v5.0: 19/92 · 0 false positives</div></div>
-      <div><b>0</b><span>false alarms on everyday traffic across 480 labelled records</span><div class="from">every run in CI</div></div>
+      <div><b>0</b><span>false alarms on everyday traffic across 504 labelled records</span><div class="from">every run in CI</div></div>
     </div>
     <p class="fig"><b>Fig. 0</b> · Ragnarök and Einherjar on the latest run. The same audit log is scored with two earlier releases' controls and today's.</p>
   </div>
@@ -100,7 +100,7 @@
       <div class="pillars">
         <div class="card pillar"><span class="rune">ᚠ</span><div><h3>Predict</h3><p>Every Terraform change is checked against 19 rules <em>before</em> it goes live, and a map of "who could become admin, and how" finds the attack path before any attacker does.</p></div></div>
         <div class="card pillar"><span class="rune">ᚷ</span><div><h3>Prevent, and prove it</h3><p>Eight organization guardrails are replayed against every real action in the audit log: they stop the attack and break nothing the business does.</p></div></div>
-        <div class="card pillar"><span class="rune">ᚦ</span><div><h3>Catch, respond, recover</h3><p>Sixteen detections spot the attacker. They're locked out (<em>proven</em> by retrying their keys), every file is restored and checked, and an auditor gets a hashed evidence pack.</p></div></div>
+        <div class="card pillar"><span class="rune">ᚦ</span><div><h3>Catch, respond, recover</h3><p>Thirty-four detections spot the attacker. They're locked out (<em>proven</em> by retrying their keys), every file is restored and checked, and an auditor gets a hashed evidence pack.</p></div></div>
       </div>
       <figure style="margin:0">
         <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>bifrost ragnarok</span></div>
@@ -116,7 +116,7 @@
   prevented                   <span class="c-ok">7/7</span>   <span class="c-dim">(v3.0 controls: 4/7)</span>
   detected                    <span class="c-ok">7/7</span>   <span class="c-dim">(v3.0 controls: 4/7)</span>
   detected before objective   <span class="c-ok">7/7</span>   <span class="c-dim">(v3.0 controls: 3/7)</span>
-  false positives <span class="c-ok">0</span> · benign calls broken <span class="c-ok">0/427</span></pre></div>
+  false positives <span class="c-ok">0</span> · benign calls broken <span class="c-ok">0/451</span></pre></div>
         <figcaption class="fig"><b>Fig. 1</b> · The scorecard as CI prints it on every pull request (names shortened). CI fails if a defense stops working.</figcaption>
       </figure>
     </div>
@@ -138,13 +138,14 @@
       <div class="card god"><span class="rune">ᚸ</span><span class="role">Watchman's horn</span><h3>Gjallarhorn</h3><p>Guards the gate itself: refuses any pull request whose Terraform would run code, phone home or read secrets while it's checked.</p><div class="eq">≈ poisoned-pipeline defense</div></div>
       <div class="card god"><span class="rune">ᚹ</span><span class="role">The silent one</span><h3>Víðarr</h3><p>Trims each identity to what it really used, and proves on the audit log that nothing breaks.</p><div class="eq">≈ IAM Access Analyzer unused access</div></div>
       <div class="card god"><span class="rune">ᚢ</span><span class="role">Scout</span><h3>Huginn</h3><p>Scans the live account and finds anything changed by hand.</p><div class="eq">≈ AWS Config · Wiz</div></div>
-      <div class="card god"><span class="rune">ᛗ</span><span class="role">Memory</span><h3>Muninn</h3><p>Reads the audit log and detects attacks, step by step, with sixteen ATT&amp;CK-mapped rules.</p><div class="eq">≈ GuardDuty · a SIEM</div></div>
+      <div class="card god"><span class="rune">ᛗ</span><span class="role">Memory</span><h3>Muninn</h3><p>Reads the audit log and detects attacks, step by step, with thirty-four ATT&amp;CK-mapped rules.</p><div class="eq">≈ GuardDuty · a SIEM</div></div>
       <div class="card god"><span class="rune">ᚦ</span><span class="role">Protector</span><h3>Thor</h3><p>Locks the attacker out, repairs defenses, proves it worked, and reverts risky console changes on his own.</p><div class="eq">≈ SOAR · Lambda responders</div></div>
       <div class="card god"><span class="rune">ᛇ</span><span class="role">Wisdom</span><h3>Mimir</h3><p>Restores every file from S3 versions and checks each one's fingerprint.</p><div class="eq">≈ AWS Backup</div></div>
       <div class="card god"><span class="rune">ᛉ</span><span class="role">Messenger</span><h3>Ratatoskr</h3><p>Writes down every API call in the AWS audit-log format.</p><div class="eq">≈ CloudTrail</div></div>
       <div class="card god"><span class="rune">ᚾ</span><span class="role">Fate</span><h3>The Norns</h3><p>Write the postmortem and grade the account against CIS and NIST, with a hashed evidence pack.</p><div class="eq">≈ Audit Manager · Security Hub</div></div>
       <div class="card god test"><span class="rune">ᚱ</span><span class="role">The test</span><h3>Ragnarök</h3><p>Runs seven different attacks on a fresh Asgard and scores every defense: did it see it coming, stop it, catch it?</p><div class="eq">≈ Stratus Red Team · purple teaming</div></div>
       <div class="card god test"><span class="rune">ᛃ</span><span class="role">The benchmark</span><h3>Einherjar</h3><p>Grade the attack-path engine on someone else's answer key: every AWS escalation path in a public catalogue, and hundreds of near-misses it must not flag.</p><div class="eq">≈ an independent benchmark</div></div>
+      <div class="card god test"><span class="rune">ᛋ</span><span class="role">The recordings</span><h3>Valkyrie</h3><p>Play the logs of real attacks to the detections, and count only the ones they recognize for what they are.</p><div class="eq">≈ detection validation</div></div>
       <div class="card god villain"><span class="rune">ᛚ</span><span class="role">Attacker</span><h3>Loki</h3><p>Scrapes a key from a public repo and turns it into a full account takeover in eight steps.</p><div class="eq">≈ red team · MITRE ATT&amp;CK</div></div>
     </div>
   </div>
@@ -164,7 +165,7 @@
       <div class="act"><div class="num"><span class="rune">ᛗ</span></div><div class="card body"><div class="meta">Act 06 · <b>Muninn</b> · detect</div><h3>Muninn remembers</h3><p>Every step was recorded. Muninn's rules raise 11 alerts and join them into one incident, even though Loki used two different identities.</p><div class="chips"><span class="chip">detection engineering</span><span class="chip">EventBridge</span></div></div></div>
       <div class="act"><div class="num"><span class="rune">ᚦ</span></div><div class="card body"><div class="meta">Act 07 · <b>Thor</b> · respond</div><h3>Thor answers</h3><p>Save the evidence. Lock both identities out. Restart the audit trail. Save the encryption key. Then try Loki's keys again: every attempt is <b>denied</b>. Only then delete the backdoor.</p><div class="chips"><span class="chip">incident response</span><span class="chip">automation</span></div></div></div>
       <div class="act"><div class="num"><span class="rune">ᛇ</span></div><div class="card body"><div class="meta">Act 08 · <b>Mimir</b> · recover</div><h3>Mimir restores</h3><p>The vault kept every old version of every file. Mimir puts the right versions back and checks every fingerprint: 12 of 12 match. Nothing lost.</p><div class="chips"><span class="chip">S3 versioning</span><span class="chip">RPO 0</span></div></div></div>
-      <div class="act"><div class="num"><span class="rune">ᚷ</span></div><div class="card body"><div class="meta">Act 09 · <b>Gleipnir</b> · prevent</div><h3>The chain is forged</h3><p>Eight organization guardrails are tested against <em>every</em> action in the audit log: they would have stopped 45 of Loki's 46 calls (the last one can't be blocked by anyone) and broken 0 of 384 normal ones. Safe to roll out.</p><div class="chips"><span class="chip">SCPs</span><span class="chip">IAM policy engine</span></div></div></div>
+      <div class="act"><div class="num"><span class="rune">ᚷ</span></div><div class="card body"><div class="meta">Act 09 · <b>Gleipnir</b> · prevent</div><h3>The chain is forged</h3><p>Eight organization guardrails are tested against <em>every</em> action in the audit log: they would have stopped 45 of Loki's 46 calls (the last one can't be blocked by anyone) and broken 0 of 402 normal ones. Safe to roll out.</p><div class="chips"><span class="chip">SCPs</span><span class="chip">IAM policy engine</span></div></div></div>
       <div class="act"><div class="num"><span class="rune">ᚢ</span></div><div class="card body"><div class="meta">Act 10 · <b>Huginn</b> · verify</div><h3>Huginn checks again</h3><p>On-call opens SSH to the whole internet "just for a minute". A real-time rule fires and the change is reverted automatically. Terraform confirms the account matches its code; no attack paths left; score back to 100.</p><div class="chips"><span class="chip">auto-remediation</span></div></div></div>
       <div class="act"><div class="num"><span class="rune">ᚾ</span></div><div class="card body"><div class="meta">Act 11 · <b>The Norns</b> · govern</div><h3>The Norns write it down</h3><p>A blameless postmortem, a CIS v3.0.0 and NIST 800-53 compliance report where every control points at its evidence, and a fingerprinted evidence pack an auditor can re-check.</p><div class="chips"><span class="chip">compliance as code</span></div></div></div>
     </div>
@@ -241,6 +242,21 @@
   </div>
 </section>
 
+<section id="valkyrie">
+  <div class="wrap">
+    <div class="eyebrow"><span class="rune">ᛋ</span>Recordings of real attacks</div>
+    <h2>Valkyrie: would it catch the real thing?</h2>
+    <p class="lead">The detections had only ever read logs this project made. So <code>bifrost valkyrie</code> plays them someone else's: what AWS wrote down when Datadog's <a href="https://github.com/DataDog/stratus-red-team">Stratus Red Team</a> ran its attacks on a real account. An alert that would also fire on harmless work by the same stranger earns nothing.</p>
+    <div class="stats">
+      <div class="card stat"><b><span class="was">8</span><span class="arrow">→</span>36/36</b><span>recorded attacks recognized for what they are (v6.0 recognized 8)</span></div>
+      <div class="card stat"><b>0<small>/69</small></b><span>innocent twins wrongly flagged: the same action by the pipeline, inside the company, or once instead of fifty times</span></div>
+      <div class="card stat"><b><span class="was">13</span><span class="arrow">→</span>20/54</b><span>on a second library, Splunk's, scored before anyone looked at it</span></div>
+    </div>
+    <p style="margin-top:28px"><b>The last number is the honest one.</b> The new detections were written with the first library open, so 36/36 means it is covered, not that nothing gets past. The second library was the surprise test. Working through what it showed brought it to 33, and the misses that remain are listed by name in the repository.</p>
+    <p>Real logs also exposed mistakes no home-made log could. One of the deployed alert rules looked for "open to the internet" in only one of the ways AWS writes it down, and would have stayed silent on the others. Now you can point the same detections at your own audit log and tell them which networks, accounts and roles are yours.</p>
+  </div>
+</section>
+
 <section id="gate">
   <div class="wrap">
     <div class="eyebrow"><span class="rune">ᚸ</span>Guarding the guard</div>
@@ -292,7 +308,7 @@
         <li>Every API call is signed and checked by IAM. "Access denied" really is denied</li>
         <li>Audit records in the real CloudTrail format: the rules run on real AWS logs too</li>
         <li>S3 versions, encryption key states, alert rules</li>
-        <li>CI on every push: 131 tests including the full saga, the 21-attack gate drill, the 92-path outside benchmark, the Ragnarök scorecard as a regression gate, a security gate, CodeQL, secret and dependency scans, an image scan with an SBOM, signed build provenance</li>
+        <li>CI on every push: 163 tests including the full saga, the 21-attack gate drill, both outside benchmarks (92 escalation paths, 36 recorded attacks), the Ragnarök scorecard as a regression gate, a security gate, CodeQL, secret and dependency scans, an image scan with an SBOM, signed build provenance</li>
       </ul></div>
       <div class="card pretend"><h3><span class="sev info">pretend</span></h3><ul>
         <li>AWS itself: a local emulator (moto), so the attack is safe and free</li>
@@ -320,7 +336,7 @@ cd bifrost && python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 bifrost saga       <span class="c-dim"># runtime/reports/dashboard.html</span>
 bifrost ragnarok   <span class="c-dim"># runtime/reports/ragnarok.html</span></pre></div>
-        <p>Or point the same tools at real AWS: <code>bifrost muninn cloudtrail/*.json.gz</code> reads a real audit log, and <code>bifrost huginn --live</code> scans a real account read-only.</p>
+        <p>Or point the same tools at real AWS: <code>bifrost muninn ./AWSLogs</code> reads a real audit log, and <code>bifrost huginn --live</code> scans a real account read-only.</p>
       </div>
       <div class="card">
         <h3>Put Heimdall on your Terraform</h3>

@@ -65,10 +65,38 @@ locals {
       title   = "MUN-09 Security group opened to the internet (T1562.007)"
       sources = ["aws.ec2"]
       names   = ["AuthorizeSecurityGroupIngress"]
-      # content filter: only rules open to the whole internet (EventBridge matches any array element)
+      # content filter: only rules open to the whole internet, in each shape CloudTrail records them
+      # (a list of permissions, its IPv6 half, or the short form for a single rule). "/0" is everyone.
       filter = jsonencode({
-        requestParameters = { ipPermissions = { items = { ipRanges = { items = { cidrIp = ["0.0.0.0/0"] } } } } }
+        "$or" = [
+          { requestParameters = { ipPermissions = { items = { ipRanges = { items = { cidrIp = [{ suffix = "/0" }] } } } } } },
+          { requestParameters = { ipPermissions = { items = { ipv6Ranges = { items = { cidrIpv6 = [{ suffix = "/0" }] } } } } } },
+          { requestParameters = { cidrIp = [{ suffix = "/0" }] } },
+        ]
       })
+    }
+    "mun-19-protection-removed" = {
+      title = "MUN-19 Network logging or threat protection removed (T1562.008)"
+      sources = ["aws.ec2", "aws.route53resolver", "aws.guardduty", "aws.config", "aws.securityhub", "aws.waf",
+      "aws.waf-regional", "aws.wafv2", "aws.bedrock"]
+      names = ["DeleteFlowLogs", "DeleteResolverQueryLogConfig", "DisassociateResolverQueryLogConfig", "DeleteDetector",
+        "StopConfigurationRecorder", "DeleteConfigurationRecorder", "DisableSecurityHub", "DeleteWebACL",
+      "DeleteGuardrail", "DeleteModelInvocationLoggingConfiguration"]
+      filter = "{}"
+    }
+    "mun-24-disk-shared" = {
+      title   = "MUN-24 Snapshot, image or disk shared outside the account (T1537)"
+      sources = ["aws.ec2", "aws.rds", "aws.ram"]
+      names = ["ModifyImageAttribute", "ModifySnapshotAttribute", "ModifyDBSnapshotAttribute",
+      "ModifyDBClusterSnapshotAttribute", "AssociateResourceShare", "CreateResourceShare"]
+      filter = "{}"
+    }
+    "mun-27-function-opened" = {
+      title   = "MUN-27 Lambda function opened outside the account (T1098)"
+      sources = ["aws.lambda"]
+      # Lambda puts its API version in the event name
+      names  = ["AddPermission20150331", "AddPermission20150331v2"]
+      filter = "{}"
     }
   }
 }

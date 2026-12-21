@@ -74,7 +74,7 @@ def test_mun15_workload_role_assumed_by_a_person_but_not_by_its_service():
 
 def test_every_detection_has_a_unique_id_and_valid_tactic():
     ids = [d.id for d in muninn.DETECTIONS]
-    assert len(ids) == len(set(ids)) == 16
+    assert len(ids) == len(set(ids)) == 34
     assert all(d.tactic in muninn.TACTIC_ORDER for d in muninn.DETECTIONS)
 
 
