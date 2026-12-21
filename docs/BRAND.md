@@ -50,7 +50,7 @@ All three are open-licensed (OFL) and served by Google Fonts. Offline, the repor
 
 - **Schibsted Grotesk** (made in Oslo) for everything people read. Headlines at 750–800 weight, tracked tight (−0.03 to −0.055 em).
 - **Martian Mono** for what machines produce: identifiers, ARNs, numbers, and the uppercase eyebrow labels. Its width axis does two jobs: 87.5 % keeps numbers and code compact; 112.5 % spreads the labels.
-- **Noto Sans Runic**, loaded with `&text=` so only the sixteen glyphs in use are downloaded.
+- **Noto Sans Runic**, loaded with `&text=` so only the twenty glyphs in use are downloaded.
 
 Numbers use tabular figures everywhere, so columns line up and KPIs don't jitter.
 
@@ -64,7 +64,7 @@ Every character has one Elder Futhark rune (`brand.RUNES`). They lead section ey
 | ᚷ Gleipnir | ᛞ Forseti | ᚢ Huginn | ᛗ Muninn |
 | ᚦ Thor (*thurisaz*, his own rune) | ᛇ Mimir | ᛉ Ratatoskr | ᚾ The Norns |
 | ᚱ Ragnarök (*raidō*, the journey) | ᛚ Loki | ᛜ Freyr (*ingwaz*, Ing-Freyr) | ᛟ Odin |
-| ᚸ Gjallarhorn (Anglo-Saxon *gār*, the futhark has no 25th rune) | ᚹ Víðarr (*wunjo*) | ᛃ Einherjar (*jēra*, the year: they fight again every day) | |
+| ᚸ Gjallarhorn (Anglo-Saxon *gār*, the futhark has no 25th rune) | ᚹ Víðarr (*wunjo*) | ᛃ Einherjar (*jēra*, the year: they fight again every day) | ᛋ Valkyrie (*sōwilō*, the sun: she sees who fell, and how) |
 
 ## Rules
 

@@ -1,0 +1,71 @@
+{
+ "note": "Muninn as released in v6.0.0 (16 detections), scored by the benchmark as first written. Kept for the before and after.",
+ "source": {
+  "source": "https://github.com/DataDog/stratus-red-team",
+  "commit": "2b63bed6d0d976b03e5124011ac9d53a9e6ecdf2",
+  "license": "Apache-2.0",
+  "retrieved": "2026-12-21"
+ },
+ "summary": {
+  "techniques": 46,
+  "recordings": 36,
+  "records": 311,
+  "recognized": 8,
+  "newcomer_only": 24,
+  "missed": 4,
+  "twins": 69,
+  "false_positives": 0
+ },
+ "by_tactic": {
+  "credential-access": {
+   "recordings": 5,
+   "recognized": 0
+  },
+  "defense-evasion": {
+   "recordings": 6,
+   "recognized": 3
+  },
+  "discovery": {
+   "recordings": 1,
+   "recognized": 0
+  },
+  "execution": {
+   "recordings": 4,
+   "recognized": 0
+  },
+  "exfiltration": {
+   "recordings": 5,
+   "recognized": 0
+  },
+  "impact": {
+   "recordings": 1,
+   "recognized": 0
+  },
+  "initial-access": {
+   "recordings": 1,
+   "recognized": 0
+  },
+  "lateral-movement": {
+   "recordings": 2,
+   "recognized": 0
+  },
+  "persistence": {
+   "recordings": 10,
+   "recognized": 5
+  },
+  "privilege-escalation": {
+   "recordings": 1,
+   "recognized": 0
+  }
+ },
+ "recognized": [
+  "aws.defense-evasion.cloudtrail-delete",
+  "aws.defense-evasion.cloudtrail-event-selectors",
+  "aws.defense-evasion.cloudtrail-stop",
+  "aws.persistence.iam-backdoor-role",
+  "aws.persistence.iam-backdoor-user",
+  "aws.persistence.iam-create-admin-user",
+  "aws.persistence.iam-create-backdoor-role",
+  "aws.persistence.iam-create-user-login-profile"
+ ]
+}

@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import sys
@@ -353,9 +354,51 @@ def cmd_einherjar(args) -> int:
     return 1 if s["found"] < args.min_found or s["false_positives"] > args.max_false_positives else 0
 
 
+def cmd_valkyrie(args) -> int:
+    from . import valkyrie
+
+    result = valkyrie.run()
+    s, src = result["summary"], result["source"]
+    say(paint(f"Valkyrie: Muninn against Stratus Red Team's recordings @{src['commit'][:7]}", "1"))
+    say(f"  {paint(str(s['recognized']) + '/' + str(s['recordings']), '1')} recorded attacks recognized for what they are "
+        f"({s['newcomer_only']} more only as a stranger's key) · {s['false_positives']} false positives in {s['twins']} twins")
+    for name, c in sorted(result["by_tactic"].items()):
+        say(f"  {name:<22} {c['recognized']}/{c['recordings']}")
+    for r in result["techniques"]:
+        bad = [t["what"] for t in r["twins"] if t["flagged"]]
+        if bad or args.verbose or r["status"] in ("missed", "newcomer"):
+            mark = paint(r["status"], "32" if r["status"] == "recognized" else "2" if r["status"] == "no recording" else "1;31")
+            say(f"  {mark:<20} {r['id']:<64} {', '.join(r['by'])}" + (paint(f"  twins flagged: {'; '.join(bad)}", "1;31") if bad else ""))
+    if args.out:
+        out = Path(args.out)
+        realm.write_json(out / "valkyrie.json", result)
+        (out / "valkyrie.md").write_text(valkyrie.to_markdown(result), encoding="utf-8")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(valkyrie.to_markdown(result))
+    return 1 if s["recognized"] < args.min_recognized or s["false_positives"] > args.max_false_positives else 0
+
+
+def _site(args) -> muninn.Site | None:
+    """The environment a trail belongs to; Asgard's defaults when nothing is said."""
+    if not (args.network or args.trusted_account or args.pipeline or args.crown_jewels):
+        return None
+    where = muninn.Site(accounts=set(args.trusted_account or []), pipeline=args.pipeline or [])
+    try:
+        where.networks += [ipaddress.ip_network(n, strict=False) for n in args.network or []]
+    except ValueError as err:
+        sys.exit(f"--network: {err}")
+    where.crown_jewels |= set(args.crown_jewels or [])
+    return where
+
+
 def cmd_muninn(args) -> int:
-    result = muninn.watch(muninn.load(args.files))
+    if missing := [f for f in args.files if not Path(f).exists()]:
+        sys.exit(f"no such file or folder: {', '.join(missing)}")
+    result = muninn.watch(muninn.load(args.files), _site(args))
     say(f"Muninn read {result['events']} CloudTrail records: {len(result['alerts'])} alerts, {len(result['incidents'])} incidents")
+    for note in result["notes"]:
+        say(paint(f"  note: {note}", "33"))
     for inc in result["incidents"]:
         say(f"\n{paint(inc['id'], '1')} {sev(inc['severity'])}{inc['title']}  ({inc['first_seen']} → {inc['last_seen']})")
         for a in inc["alerts"]:
@@ -470,6 +513,9 @@ def cmd_ragnarok(args) -> int:
     from . import einherjar
 
     report["einherjar"] = einherjar.run()  # and Frigg against an outside answer key
+    from . import valkyrie
+
+    report["valkyrie"] = valkyrie.run()  # and Muninn against recordings of real attacks
     files = ragnarok.write(report, Path(args.out) if args.out else home.reports)
     cur, base = report["current"]["summary"], report["baseline"]["summary"]
     n = cur["scenarios"]
@@ -489,6 +535,9 @@ def cmd_ragnarok(args) -> int:
     ej = report["einherjar"]["summary"]
     say(f"  Einherjar: {ej['found']}/{ej['paths']} pathfinding.cloud escalation paths found · "
         f"{ej['false_positives']} false positives in {ej['negatives']} twins")
+    vk = report["valkyrie"]["summary"]
+    say(f"  Valkyrie: {vk['recognized']}/{vk['recordings']} recorded Stratus Red Team attacks recognized · "
+        f"{vk['false_positives']} false positives in {vk['twins']} twins")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(ragnarok.to_markdown(report))
@@ -595,13 +644,24 @@ def main(argv: list[str] | None = None) -> int:
     ej.add_argument("-v", "--verbose", action="store_true", help="list every path, not only misses")
     ej.set_defaults(fn=cmd_einherjar)
 
+    vk = sub.add_parser("valkyrie", help="Valkyrie: score Muninn against real CloudTrail recordings of attacks (Stratus Red Team)")
+    vk.add_argument("--out", help="write valkyrie.json and valkyrie.md here")
+    vk.add_argument("--min-recognized", type=int, default=0, help="fail if fewer recorded attacks are recognized")
+    vk.add_argument("--max-false-positives", type=int, default=0, help="fail on more alerts on innocent twins")
+    vk.add_argument("-v", "--verbose", action="store_true", help="list every technique, not only misses")
+    vk.set_defaults(fn=cmd_valkyrie)
+
     d = sub.add_parser("drill", help="Gjallarhorn drill: run hostile pull requests against the gate itself")
     d.add_argument("--out", help="write drill.json and drill.md here")
     d.add_argument("--require-all", action="store_true", help="also fail if any case had to be skipped (CI)")
     d.set_defaults(fn=cmd_drill)
 
     m = sub.add_parser("muninn", help="Muninn: detect threats in CloudTrail files")
-    m.add_argument("files", nargs="+", help="CloudTrail .json / .json.gz / .jsonl files")
+    m.add_argument("files", nargs="+", help="CloudTrail .json / .json.gz / .jsonl files, or a folder of them (a copy of the trail's bucket)")
+    m.add_argument("--network", action="append", metavar="CIDR", help="an address range that is yours: office, VPN egress, NAT gateway")
+    m.add_argument("--trusted-account", action="append", metavar="ID", help="another AWS account you own; sharing with it is not a leak")
+    m.add_argument("--pipeline", action="append", metavar="ARN", help="role or user that deploys, wildcards allowed (default: Terraform from inside)")
+    m.add_argument("--crown-jewels", action="append", metavar="BUCKET", help="bucket whose bulk reads and overwrites should alert")
     m.add_argument("--out", help="write alerts and incidents as JSON here")
     m.add_argument("--ocsf", help="write the alerts as OCSF Detection Findings (class 2004) here")
     m.set_defaults(fn=cmd_muninn)

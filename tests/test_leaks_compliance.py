@@ -73,3 +73,10 @@ def test_assessment_and_tamper_evident_evidence_pack(tmp_path):
     assert compliance.verify_pack(tmp_path) == []
     (tmp_path / "b.md").write_text("# report, edited later", encoding="utf-8")
     assert compliance.verify_pack(tmp_path) == ["b.md: changed since the pack was made"]
+
+
+def test_a_secrets_arn_is_an_address_not_a_secret():
+    for partition in ("aws", "aws-cn", "aws-us-gov"):
+        arn = ":".join(["arn", partition, "secretsmanager", "us-east-1", "111122223333", "secret", FAKE_SECRET])
+        assert not leaks.scan_text(f'{{"secretId": "{arn}"}}')
+    assert leaks.scan_text(f"app_secret={FAKE_SECRET}")

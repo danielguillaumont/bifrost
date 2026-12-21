@@ -1,0 +1,248 @@
+{
+ "note": "Muninn on a library its v7 detections were not written for. first_look: the detections were frozen before the recordings were opened; an alert counts only if it includes the call the recording is about (24 without that rule, which was added after the first run). The gaps it showed were then worked on, so 'now' is no longer unseen. Regenerate with scripts/score_attack_data.py.",
+ "source": "https://github.com/splunk/attack_data",
+ "commit": "5950536c6392deaf5332da997ce41c48f4ac4e05",
+ "license": "Apache-2.0",
+ "v6": {
+  "recordings": 54,
+  "recognized": 13
+ },
+ "first_look": {
+  "recordings": 54,
+  "recognized": 20,
+  "by": {
+   "T1078.004__aws_login_sfa": [
+    "MUN-26"
+   ],
+   "T1078__aws_createaccesskey": [
+    "MUN-05"
+   ],
+   "T1078__aws_createloginprofile": [
+    "MUN-05"
+   ],
+   "T1078__aws_updateloginprofile": [
+    "MUN-30"
+   ],
+   "T1098.003__aws_iam_role_created_with_external_trust": [
+    "MUN-29"
+   ],
+   "T1098__aws_iam_delete_policy": [
+    "MUN-02"
+   ],
+   "T1204__aws_updatelambdafunctioncode": [
+    "MUN-28"
+   ],
+   "T1485__decommissioned_buckets": [
+    "MUN-11"
+   ],
+   "T1486__aws_kms_key": [
+    "MUN-08"
+   ],
+   "T1526__aws_security_scanner": [
+    "MUN-02"
+   ],
+   "T1537__aws_ami_shared_public": [
+    "MUN-24"
+   ],
+   "T1537__aws_snapshot_exfil": [
+    "MUN-24"
+   ],
+   "T1552__aws_getpassworddata": [
+    "MUN-02"
+   ],
+   "T1562.008__stop_delete_cloudtrail": [
+    "MUN-04"
+   ],
+   "T1562.008__update_cloudtrail": [
+    "MUN-04"
+   ],
+   "T1578.005__aws_authorize_security_group": [
+    "MUN-09"
+   ],
+   "T1580__aws_bedrock_list_foundation_model_failures": [
+    "MUN-02"
+   ],
+   "T1580__aws_iam_accessdenied_discovery_events": [
+    "MUN-02"
+   ],
+   "T1580__aws_iam_assume_role_policy_brute_force": [
+    "MUN-02"
+   ],
+   "T1580__aws_iam_excessive_list_command_usage": [
+    "MUN-02"
+   ]
+  },
+  "missed": [
+   "T1021.008__aws_ec2_multiple_ssh_public_keys_uploaded",
+   "T1078__aws_create_policy_version",
+   "T1078__aws_setdefaultpolicyversion",
+   "T1087.004__aws_iam_discovery_sequence",
+   "T1087.004__aws_invoke_model_access_denied",
+   "T1098__aws_iam_failure_group_deletion",
+   "T1098__aws_iam_successful_group_deletion",
+   "T1110.001__aws_login_failure",
+   "T1110.002__aws_rds_password_reset",
+   "T1110.003__aws_mulitple_failed_console_login",
+   "T1110.003__aws_multiple_login_fail_per_user",
+   "T1119__aws_exfil_datasync",
+   "T1185__aws_concurrent_sessions_from_different_ips",
+   "T1201__aws_password_policy",
+   "T1204.003__aws_ecr_container_upload",
+   "T1485__aws_delete_knowledge_base",
+   "T1486__s3_file_encryption",
+   "T1490__aws_bucket_version",
+   "T1530__aws_cloudwatch_logs_high_volume_retrieval",
+   "T1530__aws_exfil_high_no_getobject",
+   "T1530__aws_s3_public_bucket",
+   "T1555.006__aws_anomalous_secrets_manager_batch_retrieval",
+   "T1556.006__aws_new_mfa_method_registered_for_user",
+   "T1562.007__aws_create_acl",
+   "T1562.007__aws_delete_acl",
+   "T1562.008__aws_bedrock_delete_guardrails",
+   "T1562.008__aws_bedrock_delete_model_invocation_logging",
+   "T1562.008__aws_delete_security_services",
+   "T1562.008__delete_cloudwatch_log_group",
+   "T1562.008__put_bucketlifecycle",
+   "T1578.005__aws_ec2_startup_script_modification",
+   "T1586.003__aws_console_login_multiple_ips",
+   "T1621__aws_failed_mfa",
+   "T1621__aws_mfa_disabled"
+  ],
+  "unreadable": [
+   "T1078__aws_saml_access_by_provider_user_and_principal",
+   "T1078__aws_saml_update_identity_provider"
+  ]
+ },
+ "now": {
+  "recordings": 54,
+  "recognized": 33,
+  "by": {
+   "T1078.004__aws_login_sfa": [
+    "MUN-26"
+   ],
+   "T1078__aws_create_policy_version": [
+    "MUN-31"
+   ],
+   "T1078__aws_createaccesskey": [
+    "MUN-05"
+   ],
+   "T1078__aws_createloginprofile": [
+    "MUN-05"
+   ],
+   "T1078__aws_setdefaultpolicyversion": [
+    "MUN-31"
+   ],
+   "T1078__aws_updateloginprofile": [
+    "MUN-30"
+   ],
+   "T1098.003__aws_iam_role_created_with_external_trust": [
+    "MUN-29"
+   ],
+   "T1098__aws_iam_delete_policy": [
+    "MUN-02"
+   ],
+   "T1110.002__aws_rds_password_reset": [
+    "MUN-30"
+   ],
+   "T1110.003__aws_mulitple_failed_console_login": [
+    "MUN-33"
+   ],
+   "T1110.003__aws_multiple_login_fail_per_user": [
+    "MUN-33"
+   ],
+   "T1204__aws_updatelambdafunctioncode": [
+    "MUN-28"
+   ],
+   "T1485__decommissioned_buckets": [
+    "MUN-11"
+   ],
+   "T1486__aws_kms_key": [
+    "MUN-08"
+   ],
+   "T1490__aws_bucket_version": [
+    "MUN-34"
+   ],
+   "T1526__aws_security_scanner": [
+    "MUN-02"
+   ],
+   "T1530__aws_s3_public_bucket": [
+    "MUN-11"
+   ],
+   "T1537__aws_ami_shared_public": [
+    "MUN-24"
+   ],
+   "T1537__aws_snapshot_exfil": [
+    "MUN-24"
+   ],
+   "T1552__aws_getpassworddata": [
+    "MUN-02"
+   ],
+   "T1562.008__aws_bedrock_delete_guardrails": [
+    "MUN-19"
+   ],
+   "T1562.008__aws_delete_security_services": [
+    "MUN-19"
+   ],
+   "T1562.008__put_bucketlifecycle": [
+    "MUN-34"
+   ],
+   "T1562.008__stop_delete_cloudtrail": [
+    "MUN-04"
+   ],
+   "T1562.008__update_cloudtrail": [
+    "MUN-04"
+   ],
+   "T1578.005__aws_authorize_security_group": [
+    "MUN-09"
+   ],
+   "T1578.005__aws_ec2_startup_script_modification": [
+    "MUN-23"
+   ],
+   "T1580__aws_bedrock_list_foundation_model_failures": [
+    "MUN-02"
+   ],
+   "T1580__aws_iam_accessdenied_discovery_events": [
+    "MUN-02"
+   ],
+   "T1580__aws_iam_assume_role_policy_brute_force": [
+    "MUN-02"
+   ],
+   "T1580__aws_iam_excessive_list_command_usage": [
+    "MUN-02"
+   ],
+   "T1621__aws_failed_mfa": [
+    "MUN-33"
+   ],
+   "T1621__aws_mfa_disabled": [
+    "MUN-32"
+   ]
+  },
+  "missed": [
+   "T1021.008__aws_ec2_multiple_ssh_public_keys_uploaded",
+   "T1087.004__aws_iam_discovery_sequence",
+   "T1087.004__aws_invoke_model_access_denied",
+   "T1098__aws_iam_failure_group_deletion",
+   "T1098__aws_iam_successful_group_deletion",
+   "T1110.001__aws_login_failure",
+   "T1119__aws_exfil_datasync",
+   "T1185__aws_concurrent_sessions_from_different_ips",
+   "T1201__aws_password_policy",
+   "T1204.003__aws_ecr_container_upload",
+   "T1485__aws_delete_knowledge_base",
+   "T1486__s3_file_encryption",
+   "T1530__aws_cloudwatch_logs_high_volume_retrieval",
+   "T1530__aws_exfil_high_no_getobject",
+   "T1555.006__aws_anomalous_secrets_manager_batch_retrieval",
+   "T1556.006__aws_new_mfa_method_registered_for_user",
+   "T1562.007__aws_create_acl",
+   "T1562.007__aws_delete_acl",
+   "T1562.008__aws_bedrock_delete_model_invocation_logging",
+   "T1562.008__delete_cloudwatch_log_group",
+   "T1586.003__aws_console_login_multiple_ips"
+  ],
+  "unreadable": [
+   "T1078__aws_saml_access_by_provider_user_and_principal",
+   "T1078__aws_saml_update_identity_provider"
+  ]
+ }
+}

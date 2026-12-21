@@ -43,7 +43,7 @@ Muninn's rules read only standard CloudTrail fields (`eventName`, `userIdentity`
 - **Allow-listing the pipeline** needs *both* the Terraform user agent *and* an internal IP. A user agent is easy to fake, so it can't be the only signal (tested in `test_terraform_from_the_internet_is_not_allow_listed`).
 - **Correlation:** alerts that share an access key or an external source IP are merged (union-find). Loki used two identities (hodr, then his backdoor user) from one IP, so on-call gets **one incident with a kill chain**, not ten tickets.
 - **False positives** are tested too: the pipeline creating users, the app writing 20 objects, and one denied call raise nothing.
-- **Real time vs batch:** the four detections that must act immediately (admin granted, logging stopped, KMS key deletion, a security group opened to the internet) are also deployed as EventBridge rules to an encrypted SNS topic (`detection.tf`). MUN-09's rule uses EventBridge content filtering on the nested `ipRanges` array, so only `0.0.0.0/0` changes reach the topic. The rest run on the trail in batch, like a SIEM search.
+- **Real time vs batch:** the four detections that must act immediately (admin granted, logging stopped, KMS key deletion, a security group opened to the internet) are also deployed as EventBridge rules to an encrypted SNS topic (`detection.tf`). Since then the count has grown to eleven. MUN-09's rule uses EventBridge content filtering, so only changes open to a `/0` reach the topic, in each of the three shapes CloudTrail records them (§21). The rest run on the trail in batch, like a SIEM search.
 
 ## 5. Response: contain first, prove it, then clean up
 
@@ -208,3 +208,26 @@ Real repositories call `../../modules/x`. The gate now follows local module call
 New attack paths are also drawn as a Mermaid diagram in the comment. Mermaid has its own injection surface (`click` statements, quotes, the code fence), so every label is reduced to letters, digits and a few punctuation marks after secrets are scrubbed.
 
 `bifrost init` writes the workflow the README describes, with the Action pinned to the release's commit (looked up from the tag's `^{}` line, since an annotated tag's own SHA is not the commit), `permissions: {}` at the top, and `persist-credentials: false`. The paths it writes are validated, because they land in YAML.
+
+## 21. Valkyrie: detections against real recordings
+
+Einherjar asked whether Frigg only passes tests its author wrote. The same question for Muninn has a harder version: its detections had only ever seen records written by Ratatoskr, this project's own recorder. A wrong idea about what CloudTrail looks like would be wrong in both, and every test would pass.
+
+**Someone else's logs.** Stratus Red Team publishes what CloudTrail recorded when each technique ran against a real AWS account. The 311 records for 36 techniques are vendored at a pinned commit, cut to the fields a detection can read, and scrubbed of the operator's name, keys and tokens. Before scoring, `plain()` removes the tool's user agent and the "stratus-red-team" in resource names, so a detection can't pass by recognizing the tool.
+
+**What counts as recognized.** 32 of the 36 recordings raised *some* alert in v6, and for 24 of them it was only MUN-14, "a new key used from the internet". That is true of every recording and says nothing about which attack it is. So each recording is paired with a control: the same key, address and times making harmless calls. A detection that also fires on the control earns nothing. That took v6 from a flattering 32 to an honest 8.
+
+**Twins.** 69 innocent variants, at least one per technique: the pipeline makes the call, the share stays inside the account, the volume is one instead of fifty. None may be flagged. They are written by hand, by the author of the detections, which is their limit.
+
+**The number that can't be tuned.** 28 misses became the to-do list, so 36/36 was always going to be the end of it. To know how much of that carries over, the detections were frozen (by file hash) and scored on Splunk's attack_data, which nobody had opened. The selection rule was fixed first: one native CloudTrail file per AWS folder. Some of those files are a whole day's log with one attack in it, and the first count, 24 of 54, included alerts on unrelated lines. Requiring the alert to include the call the recording is about gives **20 of 54, against 13 for v6**. Then the misses were read, the ones worth an alert were fixed, and the current number (33) is reported beside the first look, never instead of it. `valkyrie-unseen.json` keeps both.
+
+**What real records broke.** Each of these passed every test before:
+
+- EC2 prefixes its denials (`Client.UnauthorizedOperation`), so the denied-burst detection never counted them.
+- `AuthorizeSecurityGroupIngress` with a single rule puts `cidrIp` at the top level, not under `ipPermissions`. Muninn missed it, and so did the EventBridge rule in `detection.tf`, which would have stayed silent in production.
+- `208.236.235.254/0` is a valid way to write "everyone".
+- Lambda's event names carry an API version (`AddPermission20150331v2`), header values arrive as lists, and policy documents are sometimes strings.
+- Alerts were linked into one incident by source address even when that address was an AWS service's name, which would have merged strangers' incidents.
+- The repo's own secret scanner took the ARN of a secret for the secret.
+
+**Anyone's trail.** `Site` holds what Muninn can't read from a log: which networks, accounts and deploy roles are yours. Naming the pipeline by ARN replaces the default "Terraform's user agent from inside the network", because a user agent is whatever the caller types. When nothing in a trail came from inside, "first used from the internet" is true of every key, so MUN-14 is skipped and the report says so; a detection that flags everyone teaches people to ignore it.
