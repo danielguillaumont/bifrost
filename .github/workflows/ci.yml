@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false # no token on disk for later steps (or PR code) to read
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           cache: pip
       - run: python -m pip install --upgrade pip && pip install . "ruff==0.17.7" "pip-audit==2.10.1" "zizmor==1.33.1"
       - name: ruff
@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false # no token on disk for later steps (or PR code) to read
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           cache: pip
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false # no token on disk for later steps (or PR code) to read
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           cache: pip
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -181,7 +181,7 @@ jobs:
           category: grype
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Build the wheel
         run: pip install "build==1.6.1" && python -m build --wheel --outdir dist
       - name: SLSA build provenance for the wheel (main only)
