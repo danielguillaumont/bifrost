@@ -48,7 +48,7 @@
       <a class="btn" href="reports/ragnarok.html">Ragnarök scorecard</a>
       <a class="btn" href="#saga">Read the saga</a>
     </div>
-    <div class="install"><span>ACTION</span>uses: <b>danielguillaumont/bifrost@v6.0.0</b></div>
+    <div class="install"><span>ACTION</span>uses: <b>danielguillaumont/bifrost@v7.0.0</b></div>
 
     <svg class="bridge" viewBox="0 0 1100 380" role="img" aria-label="The Bifröst bridge between your Terraform change and the AWS account. Heimdall's gate at the crest lets clean changes across and stops Loki's.">
       <defs>
@@ -342,7 +342,7 @@ bifrost ragnarok   <span class="c-dim"># runtime/reports/ragnarok.html</span></p
         <h3>Put Heimdall on your Terraform</h3>
         <p>It plans your code in the emulator (no AWS credentials), shared modules included, and keeps one comment on each pull request with only the risk <em>that change</em> adds, new attack paths drawn as a diagram. <code>bifrost init</code> writes this file for you, pinned to a commit.</p>
         <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>.github/workflows/heimdall.yml</span></div>
-<pre><span class="c-dim">- uses:</span> <span class="c-acc">danielguillaumont/bifrost@v6.0.0</span>
+<pre><span class="c-dim">- uses:</span> <span class="c-acc">danielguillaumont/bifrost@v7.0.0</span>
   <span class="c-dim">with:</span>
     <span class="c-dim">path:</span> terraform/prod
     <span class="c-dim">fail-on:</span> high</pre></div>

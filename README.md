@@ -134,7 +134,7 @@ permissions:
   security-events: write     # SARIF → code scanning
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  - uses: danielguillaumont/bifrost@0ed11e0f5720bf42c9b59820bef0536fa55b10aa # v6.0.0
+  - uses: danielguillaumont/bifrost@23cfec162b7b9665c0011ba4ef219cd31d5a307c # v7.0.0
     with:
       path: terraform/prod     # one or more folders, planned together
       fail-on: high
@@ -161,7 +161,7 @@ Inputs reach the scripts only through environment variables (no expression injec
 
 ```yaml
 - repo: https://github.com/danielguillaumont/bifrost
-  rev: v6.0.0
+  rev: v7.0.0
   hooks: [{ id: bifrost-gjallarhorn }, { id: bifrost-leaks }]
 ```
 
